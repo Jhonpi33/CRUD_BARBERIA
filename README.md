@@ -63,6 +63,8 @@ En desarrollo el frontend llama al backend en `/api` (proxy de Vite hacia
   - **Agenda**: Gestión de turnos, confirmación, cancelación y finalización de citas.
   - **Clientes**: Directorio generado automáticamente desde las reservas públicas con historial de citas.
   - **Notificaciones**: Avisos internos en el panel y correo electrónico al dueño al recibir reservas.
+  - **Mi plan**: Prueba gratis de 14 días, estado del plan, cómo pagar y pagos registrados.
+- **Panel del Administrador**: Cuentas, estado de sus planes y registro manual de pagos.
 
 Todavía **no** se construyen: caja y cobros, pasarelas de pago, inventario de productos, reportes financieros, IA, ni módulo multiempleado de barbería.
 
@@ -78,6 +80,8 @@ npm start --prefix backend
 ```
 
 Configura `NODE_ENV=production`, `SERVE_FRONTEND=true`, `REQUIRE_EMAIL_VERIFICATION=true`, `CLIENT_URL` con el origen público HTTPS, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL` y las variables del servicio de correo. Usa `/api/health` para comprobar que la API está conectada a MongoDB. Las credenciales se guardan en la configuración privada del hosting.
+
+Para cobrar el plan, configura `BILLING_PAYMENT_INFO` (datos para pagar) y `BILLING_WHATSAPP` (número que recibe los comprobantes). Con `BILLING_ENFORCED=true`, las cuentas vencidas dejan de recibir reservas nuevas 3 días después del vencimiento; con `false`, solo ven el aviso.
 
 También puedes compilar la imagen con `docker build -t elysia .` desde la raíz. El contenedor sirve la web y la API por el puerto 8080. Para un servicio administrado, selecciona el `Dockerfile` de la raíz, configura `/api/health` como comprobación HTTP y guarda las variables de producción en el panel del proveedor.
 
