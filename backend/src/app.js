@@ -19,6 +19,7 @@ import publicBookingRoutes from './routes/publicBooking.routes.js'
 import notificationRoutes from './routes/notification.routes.js'
 import assistantHelpRoutes from './routes/assistantHelp.routes.js'
 import whatsappRoutes from './routes/whatsapp.routes.js'
+import whatsappWebhookRoutes from './routes/whatsappWebhook.routes.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -46,6 +47,9 @@ app.use(
     credentials: true,
   })
 )
+// Va antes de express.json(): necesita el cuerpo original para la firma de Meta.
+app.use('/api/whatsapp/webhook', whatsappWebhookRoutes)
+
 // Permite guardar una foto de perfil comprimida como data URL (sin aceptar
 // archivos grandes). El frontend limita la imagen a un tamaño pequeño antes
 // de enviarla.
