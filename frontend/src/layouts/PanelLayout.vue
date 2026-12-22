@@ -1,20 +1,26 @@
 <script setup>
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore, ROLE_LABEL } from '../stores/auth'
-import { useNotificationsStore } from '../stores/notifications'
+import { useSubscriptionStore } from '../stores/subscription'
+import PlanBanner from '../components/PlanBanner.vue'
 import NotificationBell from '../components/NotificationBell.vue'
 
 const route = useRoute()
-const router = useRouter()
 const auth = useAuthStore()
-const notifs = useNotificationsStore()
+const plan = useSubscriptionStore()
 
 // Ruta base del panel según el rol (barber y barbershop comparten vistas).
 const base = computed(() => (auth.role === 'barber' ? '/panel/barbero' : '/panel/barberia'))
 
 // Solo barbero y dueño de barbería tienen sub-secciones con navegación.
 const hasNav = computed(() => ['barber', 'barbershop_owner'].includes(auth.role))
+
+const planPath = computed(() => `${base.value}/plan`)
+
+onMounted(() => {
+  if (hasNav.value) plan.fetchSubscription()
+})
 
 const nav = computed(() => [
   { to: base.value, label: 'Inicio', icon: 'home', exact: true },
@@ -47,9 +53,10 @@ function isActive(to, exact) {
 }
 
 function onLogout() {
-  notifs.$reset()
   auth.logout()
-  router.push('/')
+  // Recarga completa: borra de memoria los datos de esta cuenta (clientes,
+  // servicios, caja) para que no los vea quien entre después en el equipo.
+  window.location.assign('/')
 }
 </script>
 
@@ -117,6 +124,7 @@ function onLogout() {
       </header>
 
       <main class="panel__body">
+        <PlanBanner v-if="hasNav && route.path !== planPath" :to="planPath" />
         <RouterView />
       </main>
     </div>

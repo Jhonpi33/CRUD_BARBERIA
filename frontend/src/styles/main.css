@@ -331,7 +331,7 @@ h3 {
   font-weight: 400;
 }
 
-.navbar__cta {
+.navbar__links .navbar__cta {
   padding: 8px 16px;
   border-radius: var(--radius-md);
   background: var(--accent);

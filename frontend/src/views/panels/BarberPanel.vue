@@ -5,6 +5,7 @@ import { useAppointmentsStore } from '../../stores/appointments'
 import { useToastsStore } from '../../stores/toasts'
 import { waShareLink } from '../../utils/whatsapp'
 import Icon from '../../components/Icon.vue'
+import SetupChecklist from '../../components/SetupChecklist.vue'
 
 const auth = useAuthStore()
 const appointments = useAppointmentsStore()
@@ -77,6 +78,8 @@ async function copyLink() {
     <p class="panel-view__lead">
       Este es tu panel de barbero. Tu agenda, tus clientes y tus cobros vivirán aquí.
     </p>
+
+    <SetupChecklist />
 
     <!-- Compartir perfil: la tarjeta principal para captar reservas -->
     <article v-if="publicLink" class="share-card">
@@ -244,6 +247,15 @@ async function copyLink() {
         </p>
         <RouterLink class="panel-card__nav" :to="{ name: 'cash' }">
           Abrir mi caja <Icon name="arrow-right" :size="15" />
+        </RouterLink>
+      </article>
+      <article class="panel-card">
+        <h2 class="panel-card__title"><Icon name="money" :size="18" /> Mi plan</h2>
+        <p class="panel-card__description">
+          Consulta hasta cuándo está activa tu cuenta, cómo pagar y tus pagos registrados.
+        </p>
+        <RouterLink class="panel-card__nav" :to="{ name: 'barber-plan' }">
+          Ver mi plan <Icon name="arrow-right" :size="15" />
         </RouterLink>
       </article>
     </div>

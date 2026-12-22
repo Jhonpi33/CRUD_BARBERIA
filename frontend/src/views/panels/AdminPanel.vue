@@ -1,7 +1,16 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import api from '../../services/api'
 import Icon from '../../components/Icon.vue'
+import { friendlyAuthError } from '../../stores/auth'
+import { useToastsStore } from '../../stores/toasts'
+import { moneyLabel, shortDate } from '../../utils/datetime'
+import { PAYMENT_METHOD_LABEL, PLAN_STATUS, monthsLabel } from '../../utils/billing'
+
+const PAYING_ROLES = ['barber', 'barbershop_owner']
+const MONTHLY_PRICE = 30000
+
+const toast = useToastsStore()
 
 const users = ref([])
 const total = ref(0)
@@ -9,7 +18,14 @@ const search = ref('')
 const loading = ref(false)
 const error = ref('')
 
-const pendingVerification = computed(() => users.value.filter((user) => !user.emailVerified).length)
+const overview = ref(null)
+
+// Pago que se está registrando (un formulario a la vez).
+const payment = ref(null)
+const saving = ref(false)
+const paymentError = ref('')
+// Cuenta cuyo último pago se va a anular (pide confirmación).
+const voiding = ref(null)
 
 function roleLabel(role) {
   return {
@@ -34,16 +50,71 @@ async function loadUsers() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get('/admin/users', {
-      params: { limit: 100, ...(search.value ? { search: search.value } : {}) },
-    })
-    users.value = data.users
-    total.value = data.total
+    const [list, billing] = await Promise.all([
+      api.get('/admin/users', {
+        params: { limit: 100, ...(search.value ? { search: search.value } : {}) },
+      }),
+      api.get('/admin/billing'),
+    ])
+    users.value = list.data.users
+    total.value = list.data.total
+    overview.value = billing.data.overview
   } catch (err) {
     error.value = err?.response?.data?.message || 'No pudimos cargar las cuentas. Intenta de nuevo.'
   } finally {
     loading.value = false
   }
+}
+
+function openPayment(user) {
+  voiding.value = null
+  paymentError.value = ''
+  payment.value = {
+    userId: user.id,
+    // Misma clave en cada reintento: el servidor no registra dos veces el pago.
+    requestId: crypto.randomUUID(),
+    months: 1,
+    amount: MONTHLY_PRICE,
+    method: 'nequi',
+    reference: '',
+  }
+}
+
+function askVoid(user) {
+  payment.value = null
+  paymentError.value = ''
+  voiding.value = user.id
+}
+
+/** Ejecuta un cambio del plan y actualiza la cuenta y los totales. */
+async function changePlan(user, request, done) {
+  if (saving.value) return
+  saving.value = true
+  paymentError.value = ''
+  try {
+    const { data } = await request()
+    user.subscription = data.subscription
+    payment.value = null
+    voiding.value = null
+    toast.success(done, `${user.name}: plan hasta el ${shortDate(data.subscription.accessUntil)}.`)
+  } catch (err) {
+    paymentError.value = friendlyAuthError(err)
+    return
+  } finally {
+    saving.value = false
+  }
+  // El cambio ya quedó guardado: si esto falla, los totales se ven al actualizar.
+  api.get('/admin/billing').then(({ data }) => { overview.value = data.overview }).catch(() => {})
+}
+
+function savePayment(user) {
+  const { userId, ...body } = payment.value
+  return changePlan(user, () => api.post(`/admin/users/${userId}/payments`, body), 'Pago registrado')
+}
+
+function voidPayment(user) {
+  const { requestId } = user.subscription.lastPayment
+  return changePlan(user, () => api.delete(`/admin/users/${user.id}/payments/${requestId}`), 'Pago anulado')
 }
 
 onMounted(loadUsers)
@@ -55,21 +126,29 @@ onMounted(loadUsers)
       <div>
         <p class="admin-view__eyebrow">Administración</p>
         <h1 class="panel-view__title">Cuentas registradas</h1>
-        <p class="panel-view__lead">Revisa quién se ha registrado y si ya verificó su correo.</p>
+        <p class="panel-view__lead">Revisa quién se registró, en qué va su plan y registra sus pagos.</p>
       </div>
       <button class="btn btn--secondary" type="button" :disabled="loading" @click="loadUsers">
         <Icon name="refresh" :size="16" /> {{ loading ? 'Actualizando…' : 'Actualizar' }}
       </button>
     </header>
 
-    <section class="admin-view__summary" aria-label="Resumen de registros">
+    <section v-if="overview" class="admin-view__summary" aria-label="Resumen de planes">
       <article class="admin-view__metric">
-        <span class="admin-view__metric-label">Cuentas encontradas</span>
-        <strong>{{ total }}</strong>
+        <span class="admin-view__metric-label">Recibido este mes</span>
+        <strong>{{ moneyLabel(overview.collectedThisMonth) }}</strong>
       </article>
       <article class="admin-view__metric">
-        <span class="admin-view__metric-label">Pendientes en esta lista</span>
-        <strong>{{ pendingVerification }}</strong>
+        <span class="admin-view__metric-label">Pagando</span>
+        <strong>{{ overview.active }}</strong>
+      </article>
+      <article class="admin-view__metric">
+        <span class="admin-view__metric-label">En prueba</span>
+        <strong>{{ overview.trial }}</strong>
+      </article>
+      <article class="admin-view__metric">
+        <span class="admin-view__metric-label">Por cobrar</span>
+        <strong>{{ overview.grace + overview.expired }}</strong>
       </article>
     </section>
 
@@ -93,6 +172,9 @@ onMounted(loadUsers)
     <p v-else-if="!loading && users.length === 0" class="admin-view__empty">No encontramos cuentas con esa búsqueda.</p>
 
     <div v-else class="admin-view__list" aria-live="polite">
+      <p class="admin-view__count">
+        {{ total > users.length ? `Mostrando ${users.length} de ${total} cuentas` : `${total} ${total === 1 ? 'cuenta' : 'cuentas'}` }}
+      </p>
       <article v-for="user in users" :key="user.id" class="admin-user">
         <div class="admin-user__identity">
           <span class="admin-user__avatar" aria-hidden="true"><Icon name="user" :size="18" /></span>
@@ -108,6 +190,72 @@ onMounted(loadUsers)
           </span>
           <time :datetime="user.createdAt">Registro: {{ formatDate(user.createdAt) }}</time>
         </div>
+
+        <div v-if="PAYING_ROLES.includes(user.role)" class="admin-plan">
+          <template v-if="user.subscription">
+            <span class="badge" :class="PLAN_STATUS[user.subscription.status].badge">
+              {{ PLAN_STATUS[user.subscription.status].label }}
+            </span>
+            <span class="admin-plan__until">Hasta el {{ shortDate(user.subscription.accessUntil) }}</span>
+          </template>
+          <span v-else class="admin-plan__until">Aún no publica su perfil o no ha vuelto a entrar</span>
+          <span class="admin-plan__actions">
+            <button
+              v-if="user.subscription?.lastPayment"
+              class="btn btn--ghost btn--sm"
+              type="button"
+              :disabled="saving"
+              @click="askVoid(user)"
+            >
+              Anular último pago
+            </button>
+            <button class="btn btn--secondary btn--sm" type="button" :disabled="saving" @click="openPayment(user)">
+              Registrar pago
+            </button>
+          </span>
+        </div>
+
+        <div v-if="voiding === user.id" class="admin-payment">
+          <p>
+            ¿Anular el pago de {{ moneyLabel(user.subscription.lastPayment.amount) }} por
+            {{ monthsLabel(user.subscription.lastPayment.months) }}? El plan vuelve a su fecha anterior.
+          </p>
+          <p v-if="paymentError" class="form__error" role="alert">{{ paymentError }}</p>
+          <div class="admin-payment__actions">
+            <button class="btn btn--ghost btn--sm" type="button" :disabled="saving" @click="voiding = null">Conservar pago</button>
+            <button class="btn btn--danger btn--sm" type="button" :disabled="saving" @click="voidPayment(user)">Anular pago</button>
+          </div>
+        </div>
+
+        <form v-if="payment?.userId === user.id" class="admin-payment" @submit.prevent="savePayment(user)">
+          <div class="admin-payment__fields">
+            <label class="form__field">
+              <span class="form__label">Meses</span>
+              <input v-model.number="payment.months" class="form__input" type="number" min="1" max="12" required />
+            </label>
+            <label class="form__field">
+              <span class="form__label">Valor recibido (COP)</span>
+              <input v-model.number="payment.amount" class="form__input" type="number" min="0" max="10000000" step="1" required />
+            </label>
+            <label class="form__field">
+              <span class="form__label">Medio de pago</span>
+              <select v-model="payment.method" class="form__input">
+                <option v-for="(label, value) in PAYMENT_METHOD_LABEL" :key="value" :value="value">{{ label }}</option>
+              </select>
+            </label>
+            <label class="form__field">
+              <span class="form__label">Referencia (opcional)</span>
+              <input v-model.trim="payment.reference" class="form__input" type="text" maxlength="80" />
+            </label>
+          </div>
+          <p v-if="paymentError" class="form__error" role="alert">{{ paymentError }}</p>
+          <div class="admin-payment__actions">
+            <button class="btn btn--ghost btn--sm" type="button" :disabled="saving" @click="payment = null">Cancelar</button>
+            <button class="btn btn--primary btn--sm" type="submit" :disabled="saving">
+              {{ saving ? 'Guardando…' : 'Guardar pago' }}
+            </button>
+          </div>
+        </form>
       </article>
     </div>
 
@@ -121,7 +269,7 @@ onMounted(loadUsers)
 .admin-view__eyebrow { color: var(--accent); font-size: var(--font-size-xs); letter-spacing: .12em; text-transform: uppercase; margin-bottom: var(--space-2); }
 .admin-view__header .panel-view__title { margin-bottom: var(--space-2); }
 .admin-view__header .btn { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
-.admin-view__summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-5); }
+.admin-view__summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-5); }
 .admin-view__metric { display: grid; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
 .admin-view__metric-label { color: var(--text-muted); font-size: var(--font-size-xs); }
 .admin-view__metric strong { font-size: var(--font-size-lg); }
@@ -131,7 +279,7 @@ onMounted(loadUsers)
 .admin-view__search-row .form__input { flex: 1; min-width: 0; }
 .admin-view__empty { padding: var(--space-6); text-align: center; color: var(--text-muted); background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-md); }
 .admin-view__list { display: grid; gap: var(--space-3); }
-.admin-user { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
+.admin-user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
 .admin-user__identity { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .admin-user__avatar { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; color: var(--accent); background: var(--surface-2); }
 .admin-user__text { min-width: 0; }
@@ -142,10 +290,20 @@ onMounted(loadUsers)
 .admin-user__verification { color: var(--success, #15803d); }
 .admin-user__verification--pending { color: var(--warning, #b45309); }
 .admin-view__privacy { margin-top: var(--space-4); color: var(--text-muted); font-size: var(--font-size-xs); }
+.admin-view__count { color: var(--text-muted); font-size: var(--font-size-xs); }
+.admin-plan, .admin-payment { flex-basis: 100%; border-top: 1px solid var(--border-soft); padding-top: var(--space-3); font-size: var(--font-size-sm); }
+.admin-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.admin-plan__until { color: var(--text-muted); }
+.admin-plan__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+.admin-payment { display: grid; gap: var(--space-3); }
+.admin-payment__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
+.admin-payment__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 @media (max-width: 640px) {
   .admin-view__header { flex-direction: column; }
   .admin-view__summary { grid-template-columns: 1fr 1fr; }
   .admin-user { align-items: flex-start; flex-direction: column; }
+  .admin-plan, .admin-payment { flex-basis: auto; width: 100%; }
+  .admin-plan__actions { margin-left: 0; }
   .admin-user__details { align-items: flex-start; padding-left: 52px; }
 }
 </style>

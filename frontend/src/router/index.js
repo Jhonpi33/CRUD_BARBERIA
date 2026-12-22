@@ -29,6 +29,7 @@ import Agenda from '../views/panels/Agenda.vue'
 import Clients from '../views/panels/Clients.vue'
 import ClientDetail from '../views/panels/ClientDetail.vue'
 import Cash from '../views/panels/Cash.vue'
+import Plan from '../views/panels/Plan.vue'
 import HelpAssistant from '../components/HelpAssistant.vue'
 
 const routes = [
@@ -136,6 +137,7 @@ const routes = [
         component: Cash,
         meta: { roles: ['barber'] },
       },
+      { path: 'barbero/plan', name: 'barber-plan', component: Plan, meta: { roles: ['barber'] } },
       { path: 'barbero/agente', name: 'barber-help-assistant', component: HelpAssistant, meta: { roles: ['barber'] } },
       {
         path: 'barberia',
@@ -168,6 +170,7 @@ const routes = [
         component: Cash,
         meta: { roles: ['barbershop_owner'] },
       },
+      { path: 'barberia/plan', name: 'barbershop-plan', component: Plan, meta: { roles: ['barbershop_owner'] } },
       { path: 'barberia/agente', name: 'barbershop-help-assistant', component: HelpAssistant, meta: { roles: ['barbershop_owner'] } },
       {
         path: 'empleado',
