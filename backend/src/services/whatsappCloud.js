@@ -266,7 +266,11 @@ export async function processWhatsAppOutbox({ now = new Date(), limit = 10 } = {
       if (appointment.status !== 'confirmed') {
         await WhatsAppOutbox.updateOne(
           { _id: claimed._id, status: 'sending' },
-          { $set: { status: 'pending', scheduledAt: new Date(now.getTime() + 60_000), claimedAt: null } }
+          {
+            $set: { status: 'pending', scheduledAt: new Date(now.getTime() + 60_000), claimedAt: null },
+            // Esperar la confirmación no es un intento fallido de envío.
+            $inc: { attempts: -1 },
+          }
         )
         processed += 1
         continue
