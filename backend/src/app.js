@@ -18,6 +18,7 @@ import cashRoutes from './routes/cash.routes.js'
 import publicBookingRoutes from './routes/publicBooking.routes.js'
 import notificationRoutes from './routes/notification.routes.js'
 import assistantHelpRoutes from './routes/assistantHelp.routes.js'
+import subscriptionRoutes from './routes/subscription.routes.js'
 import whatsappRoutes from './routes/whatsapp.routes.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
 
@@ -75,6 +76,7 @@ app.use('/api/cash', cashRoutes)
 app.use('/api/public/booking', publicBookingRoutes)
 app.use('/api/notifications', notificationRoutes)
 app.use('/api/assistant', assistantHelpRoutes)
+app.use('/api/subscription', subscriptionRoutes)
 app.use('/api/whatsapp', whatsappRoutes)
 app.use('/api', notFoundHandler)
 

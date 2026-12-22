@@ -19,7 +19,7 @@ import { Profile } from '../models/Profile.js'
 import { Service } from '../models/Service.js'
 import { Schedule } from '../models/Schedule.js'
 import { Appointment } from '../models/Appointment.js'
-import { Client, normalizePhone } from '../models/Client.js'
+import { Client, normalizePhone, phoneVariants } from '../models/Client.js'
 import { Notification } from '../models/Notification.js'
 import { User } from '../models/User.js'
 
@@ -41,6 +41,7 @@ import {
 import { timeToMinutes } from '../utils/scheduleValidation.js'
 import { wallClockToUtc, utcToWallClock } from '../utils/timezone.js'
 import { sendBookingEmail } from '../utils/mailer.js'
+import { canReceiveBookings } from './subscriptionService.js'
 import { getWhatsAppCapabilities, queueBookingWhatsApp } from './whatsappCloud.js'
 
 /**
@@ -63,6 +64,27 @@ export async function loadBookableProfile(slug) {
   return Profile.findOne({ slug, completedAt: { $ne: null } })
 }
 
+/**
+ * Perfil que hoy puede recibir reservas.
+ * Lanza 404 si no está publicado y 403 si el plan del dueño está vencido.
+ */
+async function requireBookableProfile(slug) {
+  const profile = await loadBookableProfile(slug)
+  if (!profile) {
+    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
+      code: 'PROFILE_NOT_BOOKABLE',
+    })
+  }
+  if (!(await canReceiveBookings(profile.owner))) {
+    throw new BookingError(
+      403,
+      'Este barbero no está recibiendo reservas en línea por ahora. Comunícate directamente con el negocio.',
+      { code: 'BOOKINGS_PAUSED' }
+    )
+  }
+  return profile
+}
+
 /** Datos públicos mínimos del perfil para la página de reserva. */
 export function publicProfileData(profile) {
   return {
@@ -81,12 +103,7 @@ export function publicProfileData(profile) {
  * Lanza 404 si el perfil no acepta reservas.
  */
 export async function getBookingInfo(slug) {
-  const profile = await loadBookableProfile(slug)
-  if (!profile) {
-    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
-      code: 'PROFILE_NOT_BOOKABLE',
-    })
-  }
+  const profile = await requireBookableProfile(slug)
 
   const services = await Service.find({ owner: profile.owner, isActive: true })
     .sort({ durationMinutes: 1, name: 1 })
@@ -101,12 +118,7 @@ export async function getBookingInfo(slug) {
  * con nombre de negocio, precio y duración.
  */
 export async function getAvailability({ slug, serviceId, date }) {
-  const profile = await loadBookableProfile(slug)
-  if (!profile) {
-    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
-      code: 'PROFILE_NOT_BOOKABLE',
-    })
-  }
+  const profile = await requireBookableProfile(slug)
 
   if (!isValidDate(date)) {
     throw new BookingError(422, 'Fecha inválida', {
@@ -201,12 +213,7 @@ export async function createBooking({
   whatsappOptIn = false,
   source = 'public',
 }) {
-  const profile = await loadBookableProfile(slug)
-  if (!profile) {
-    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
-      code: 'PROFILE_NOT_BOOKABLE',
-    })
-  }
+  const profile = await requireBookableProfile(slug)
 
   // --- Validaciones de entrada ---
   if (typeof serviceId !== 'string' || !mongoose.Types.ObjectId.isValid(serviceId)) {
@@ -301,7 +308,11 @@ export async function createBooking({
   }
 
   // --- Cliente (deduplicado por teléfono dentro del dueño) ---
-  let client = await Client.findOne({ owner: profile.owner, phoneNormalized: phoneDigits })
+  // "+57 300…" y "300…" son la misma persona.
+  let client = await Client.findOne({
+    owner: profile.owner,
+    phoneNormalized: { $in: phoneVariants(phoneDigits) },
+  }).sort({ _id: 1 })
   if (!client) {
     client = await Client.create({
       owner: profile.owner,

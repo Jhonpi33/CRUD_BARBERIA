@@ -62,4 +62,14 @@ export function normalizePhone(phone) {
   return String(phone || '').replace(/\D+/g, '')
 }
 
+/**
+ * Formas en que un móvil colombiano pudo quedar guardado: con el 57 o sin él.
+ * Otros números solo tienen una forma.
+ */
+export function phoneVariants(digits) {
+  if (/^3\d{9}$/.test(digits)) return [digits, `57${digits}`]
+  if (/^573\d{9}$/.test(digits)) return [digits, digits.slice(2)]
+  return [digits]
+}
+
 export const Client = mongoose.model('Client', clientSchema)
