@@ -53,7 +53,7 @@ export async function verifyLoginCode(req, res, next) {
     const tokenHash = loginTokenHash(challengeToken)
     const challenge = await LoginChallenge.findOneAndUpdate({
       tokenHash, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 },
-    }, { $inc: { attempts: 1 } }, { new: true })
+    }, { $inc: { attempts: 1 } }, { returnDocument: 'after' })
     const invalid = () => res.status(401).json({
       message: 'El código no es válido o venció. Puedes volver a entrar con tu contraseña para recibir otro.',
     })

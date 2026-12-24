@@ -45,7 +45,7 @@ async function upsertUser({ email, password, name, role }) {
   const user = await User.findOneAndUpdate(
     { email },
     { name, passwordHash, role, roleAssignedAt: new Date() },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   )
   return user
 }
@@ -88,14 +88,14 @@ async function seedDev() {
         slug: 'carlos-el-barbero',
         completedAt: new Date(),
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     )
 
     // Horario del barbero
     await Schedule.findOneAndUpdate(
       { owner: barber._id },
       { owner: barber._id, timezone: 'America/Bogota', days: workingSchedule() },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     )
 
     // Servicios del barbero
@@ -131,7 +131,7 @@ async function seedDev() {
         settings: { currency: 'COP', openingTime: '09:00', closingTime: '19:00', appointmentDuration: 30 },
         completedAt: new Date(),
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     )
 
     console.log('✅ Dueña de barbería creada / actualizada')

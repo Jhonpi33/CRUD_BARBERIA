@@ -90,7 +90,7 @@ router.patch(
       const user = await User.findByIdAndUpdate(
         req.params.id,
         { role: req.body.role, roleAssignedAt: new Date() },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       )
 
       if (!user) {

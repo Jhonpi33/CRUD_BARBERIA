@@ -139,7 +139,7 @@ async function attendNext(sender) {
   const message = await WhatsAppInbound.findOneAndUpdate(
     { sender, ...pendingFilter(now) },
     { $set: { status: 'processing', claimedAt: now }, $inc: { attempts: 1 } },
-    { new: true, sort: { sentAt: 1, _id: 1 } }
+    { returnDocument: 'after', sort: { sentAt: 1, _id: 1 } }
   )
   if (!message) return false
 

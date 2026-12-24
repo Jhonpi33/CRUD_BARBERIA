@@ -252,7 +252,7 @@ export async function processWhatsAppOutbox({ now = new Date(), limit = 10 } = {
     const claimed = await WhatsAppOutbox.findOneAndUpdate(
       claimFilter,
       { $set: { status: 'sending', claimedAt: now }, $inc: { attempts: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     )
     if (!claimed) continue
 

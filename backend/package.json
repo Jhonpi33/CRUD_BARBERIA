@@ -22,7 +22,7 @@
     "google-auth-library": "^11.3.4",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.16.0",
+    "mongoose": "^9.13.6",
     "nodemailer": "^10.1.2"
   }
 }

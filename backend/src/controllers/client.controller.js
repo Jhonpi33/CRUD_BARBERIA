@@ -132,7 +132,7 @@ export async function updateClientNotes(req, res, next) {
     const client = await Client.findOneAndUpdate(
       { _id: req.params.id, owner: req.user._id },
       { $set: { notes: req.body.notes } },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     )
     if (!client) return res.status(404).json({ message: 'Cliente no encontrado' })
     res.json({ client })

@@ -33,7 +33,7 @@ export async function ensureSubscription(ownerId, now = new Date()) {
     return await Subscription.findOneAndUpdate(
       { owner: ownerId },
       { $setOnInsert: { trialEndsAt: addDays(now, TRIAL_DAYS) } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     )
   } catch (err) {
     // Dos peticiones simultáneas: la otra ya lo creó.

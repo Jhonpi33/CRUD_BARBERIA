@@ -108,7 +108,7 @@ export async function upsertMyProfile(req, res, next) {
     const profile = await Profile.findOneAndUpdate(
       { owner: req.user._id },
       { $set: { ...allowed, type } },
-      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
     )
 
     res.json({ profile })
