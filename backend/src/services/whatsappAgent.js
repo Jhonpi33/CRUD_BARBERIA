@@ -6,7 +6,7 @@
 */
 import { WhatsAppInbound } from '../models/WhatsAppInbound.js'
 import { isWhatsAppConfigured } from './whatsappCloud.js'
-import { runAgent } from './agent/gemini.js'
+import { runAgent, BookingError } from './agent/gemini.js'
 
 const MAX_ATTEMPTS = 3
 const STALE_CLAIM_MS = 2 * 60 * 1000
@@ -205,6 +205,8 @@ async function composeReply(message) {
     })
     return reply
   } catch (err) {
+    // Con el plan vencido el enlace de reservas también está en pausa: no sirve ofrecerlo.
+    if (err instanceof BookingError && err.code === 'BOOKINGS_PAUSED') return err.message
     console.error('[agente] el asistente no pudo contestar:', err?.code || err?.name || 'error')
     return unavailableReply(message.slug)
   }
