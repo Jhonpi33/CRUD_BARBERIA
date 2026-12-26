@@ -4,6 +4,8 @@ import { Appointment } from '../models/Appointment.js'
 import { CashMovement } from '../models/CashMovement.js'
 import { Client } from '../models/Client.js'
 import { transition, AppointmentError, APPOINTMENT_STATUSES } from '../utils/appointmentStatus.js'
+import { BookingError, createOwnerBooking, getOwnerSlots } from '../services/bookingService.js'
+import { AvailabilityError } from '../utils/availability.js'
 import { queueAppointmentStatusWhatsApp } from '../services/whatsappCloud.js'
 
 /** ¿Tiene formato de ObjectId? */
@@ -91,6 +93,53 @@ export async function listAppointments(req, res, next) {
     res.json({ appointments: items, from, to })
   } catch (err) {
     next(err)
+  }
+}
+
+/** Traduce los errores de negocio de la reserva a HTTP. */
+function sendBookingError(err, res, next) {
+  if (err instanceof BookingError) {
+    return res.status(err.status).json({
+      message: err.message,
+      code: err.code,
+      ...(err.errors ? { errors: err.errors } : {}),
+    })
+  }
+  if (err instanceof AvailabilityError) return res.status(422).json({ message: err.message })
+  next(err)
+}
+
+/** GET /api/appointments/slots — huecos que el dueño puede usar para anotar una cita. */
+export async function listOwnerSlots(req, res, next) {
+  try {
+    const slots = await getOwnerSlots({
+      ownerId: req.user._id,
+      serviceId: req.query.serviceId,
+      date: req.query.date,
+      anyTime: req.query.anyTime === 'true',
+    })
+    res.json({ slots })
+  } catch (err) {
+    sendBookingError(err, res, next)
+  }
+}
+
+/** POST /api/appointments — el dueño anota una cita que le pidieron por fuera de Elysia. */
+export async function createAppointment(req, res, next) {
+  try {
+    const { serviceId, date, start, name, phone, anyTime } = req.body
+    const appointment = await createOwnerBooking({
+      ownerId: req.user._id,
+      serviceId,
+      date,
+      start,
+      name,
+      phone,
+      anyTime: anyTime === true,
+    })
+    res.status(201).json({ appointment: await withAppointmentExtras(appointment, req.user._id) })
+  } catch (err) {
+    sendBookingError(err, res, next)
   }
 }
 

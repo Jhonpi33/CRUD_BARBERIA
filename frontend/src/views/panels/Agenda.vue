@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import {
   useAppointmentsStore,
@@ -11,9 +12,11 @@ import { useToastsStore } from '../../stores/toasts'
 import { useCashStore } from '../../stores/cash'
 import { waLink, waMessageLink } from '../../utils/whatsapp'
 import { mapsLink } from '../../utils/maps'
-import { dayjs, toISODate, moneyLabel } from '../../utils/datetime'
+import { dayjs, toISODate, moneyLabel, shortDate } from '../../utils/datetime'
 import { es } from 'date-fns/locale'
 import Icon from '../../components/Icon.vue'
+import AppointmentForm from '../../components/AppointmentForm.vue'
+import TimeBlockForm from '../../components/TimeBlockForm.vue'
 
 /* Calendario (@vuepic/vue-datepicker) cargado bajo demanda: así no sumamos
    ~230 kB al bundle inicial del home y solo se descarga al entrar al panel. */
@@ -36,10 +39,69 @@ const barberName = computed(
     'tu barbero'
 )
 
-const bookingUrl = computed(() => {
-  const slug = auth.profile?.slug
-  return slug ? `/u/${slug}/reservar?date=${selected.value}` : null
-})
+const route = useRoute()
+const router = useRouter()
+
+/* Diálogo abierto: 'appointment' | 'block' | null. Desde la ficha de un
+   cliente se llega con ?nombre=&telefono= y el formulario ya abierto. */
+const knownClient = ref(
+  route.query.telefono
+    ? { name: String(route.query.nombre || ''), phone: String(route.query.telefono) }
+    : null
+)
+const dialog = ref(knownClient.value ? 'appointment' : null)
+if (knownClient.value) router.replace({ query: {} })
+
+function closeDialog() {
+  dialog.value = null
+  knownClient.value = null
+}
+
+/** Lleva la agenda a la fecha de lo que se acaba de guardar. */
+function showDate(date) {
+  if (selected.value === date) load(true)
+  else selected.value = date
+}
+
+function onAppointmentCreated(appointment) {
+  closeDialog()
+  toast.success(
+    'Cita anotada',
+    `${appointment.clientSnapshot.name} · ${shortDate(appointment.date)} a las ${appointment.localStart}`
+  )
+  showDate(appointment.date)
+}
+
+function onBlockCreated({ timeBlock, affectedAppointments: count }) {
+  closeDialog()
+  if (count) {
+    toast.warning(
+      'Tiempo bloqueado',
+      count === 1
+        ? 'Ya tenías 1 cita en ese tiempo y sigue en pie. Cancélala si no vas a atenderla.'
+        : `Ya tenías ${count} citas en ese tiempo y siguen en pie. Cancela las que no vayas a atender.`
+    )
+  } else {
+    toast.success('Tiempo bloqueado')
+  }
+  showDate(timeBlock.fromDate)
+}
+
+async function removeBlock(block) {
+  try {
+    await store.removeTimeBlock(block._id)
+    toast.success('Bloqueo quitado')
+  } catch {
+    toast.error('No se pudo quitar el bloqueo', store.error)
+  }
+}
+
+/** 'De 12:00 a 14:00' | 'Todo el día' | 'Del lun 4 ene al vie 8 ene'. */
+function blockLabel(block) {
+  if (block.start) return `De ${block.start} a ${block.end}`
+  if (block.fromDate === block.toDate) return 'Todo el día'
+  return `Del ${shortDate(block.fromDate)} al ${shortDate(block.toDate)}`
+}
 
 function waReminderLink(appt) {
   const msg = `¡Hola ${appt.clientSnapshot.name}! 👋 Te recuerdo tu cita hoy a las ${appt.localStart} para ${appt.serviceSnapshot.name} con ${barberName.value}. ¡Te esperamos!`
@@ -116,11 +178,12 @@ const weekDays = computed(() => {
   const mon = mondayOf(selected.value)
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(mon, i)
-    return { date, label: shortLabel(date), items: store.byDate[date] || [] }
+    return { date, label: shortLabel(date), items: store.byDate[date] || [], blocks: store.blocksOn(date) }
   })
 })
 
 const dayItems = computed(() => store.byDate[selected.value] || [])
+const dayBlocks = computed(() => store.blocksOn(selected.value))
 
 const isToday = computed(() => selected.value === toISODate(new Date()))
 
@@ -198,21 +261,17 @@ function statusClass(status) {
       <div>
         <h1 class="agenda__title">Mi agenda</h1>
         <p class="agenda__lead">
-          Aquí llegan las citas que tus clientes reservaron desde tu perfil público.
-          Confirma, completa o cancela cada una;
-          los cambios de estado los valida el servidor.
+          Aquí llegan las citas que tus clientes reservan desde tu enlace. También puedes
+          anotar las que te piden por teléfono o en el local, y bloquear el tiempo que no atiendes.
         </p>
       </div>
       <div class="agenda__header-actions">
-        <a
-          v-if="bookingUrl"
-          class="btn btn--primary btn--sm"
-          :href="bookingUrl"
-          target="_blank"
-          rel="noopener"
-        >
-          + Agendar cita
-        </a>
+        <button class="btn btn--primary btn--sm" type="button" @click="dialog = 'appointment'">
+          <Icon name="plus" :size="16" /> Anotar cita
+        </button>
+        <button class="btn btn--secondary btn--sm" type="button" @click="dialog = 'block'">
+          <Icon name="lock" :size="16" /> Bloquear tiempo
+        </button>
         <RouterLink class="btn btn--secondary btn--sm" :to="auth.panelPath">
           <Icon name="arrow-left" :size="16" /> Volver al panel
         </RouterLink>
@@ -281,6 +340,23 @@ function statusClass(status) {
 
       <!-- Vista día -->
       <section v-if="mode === 'day'" class="agenda__card">
+        <ul v-if="dayBlocks.length" class="agenda__blocks">
+          <li v-for="b in dayBlocks" :key="b._id" class="block">
+            <Icon name="lock" :size="16" />
+            <p class="block__text">
+              <strong>{{ blockLabel(b) }}</strong>
+              <span>{{ b.reason || 'Tiempo bloqueado' }}</span>
+            </p>
+            <button
+              class="btn btn--secondary btn--sm"
+              type="button"
+              :disabled="store.saving"
+              @click="removeBlock(b)"
+            >
+              Quitar bloqueo
+            </button>
+          </li>
+        </ul>
         <template v-if="dayItems.length">
           <ul class="agenda__list">
             <li v-for="a in dayItems" :key="a._id" class="appt">
@@ -416,6 +492,10 @@ function statusClass(status) {
           <div v-for="day in weekDays" :key="day.date" class="weekday" :class="{ 'weekday--today': day.date === toISODate(new Date()) }">
             <p class="weekday__label">{{ day.label }}</p>
             <p v-if="day.items.length" class="weekday__count">{{ day.items.length }} cita{{ day.items.length > 1 ? 's' : '' }}</p>
+            <p v-for="b in day.blocks" :key="b._id" class="weekday__block">
+              <Icon name="lock" :size="12" />
+              {{ b.start ? `${b.start} a ${b.end}` : 'Bloqueado' }}
+            </p>
             <ul v-if="day.items.length" class="weekday__list">
               <li v-for="a in day.items" :key="a._id" class="weekday__item" :class="statusClass(a.status)">
                 <strong>{{ a.localStart }}</strong> · {{ a.clientSnapshot.name }}
@@ -423,7 +503,7 @@ function statusClass(status) {
                 <span class="appt__badge" :class="statusClass(a.status)">{{ STATUS_LABELS[a.status] }}</span>
               </li>
             </ul>
-            <p v-else class="weekday__empty">—</p>
+            <p v-else-if="!day.blocks.length" class="weekday__empty">—</p>
           </div>
         </div>
         <p class="agenda__note">
@@ -431,6 +511,20 @@ function statusClass(status) {
         </p>
       </section>
     </template>
+
+    <AppointmentForm
+      :open="dialog === 'appointment'"
+      :date="selected"
+      :client="knownClient"
+      @close="closeDialog"
+      @created="onAppointmentCreated"
+    />
+    <TimeBlockForm
+      :open="dialog === 'block'"
+      :date="selected"
+      @close="closeDialog"
+      @created="onBlockCreated"
+    />
   </div>
 </template>
 
@@ -561,6 +655,47 @@ function statusClass(status) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+/* Tiempo bloqueado por el barbero */
+.agenda__blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.block {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+.block__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.block__text strong {
+  color: var(--text);
+}
+
+.weekday__block {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  margin-bottom: var(--space-2);
 }
 
 .appt {

@@ -64,6 +64,11 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Fecha en que el administrador bloqueó la cuenta por falta de pago (null = activa).
+    suspendedAt: {
+      type: Date,
+      default: null,
+    },
     // Recuperación de contraseña: se guarda solo el hash del token.
     resetPasswordTokenHash: {
       type: String,

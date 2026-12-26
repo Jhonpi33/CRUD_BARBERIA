@@ -9,6 +9,7 @@ import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import api from '../services/api'
 import { friendlyAuthError } from './auth'
+import { toISODate } from '../utils/datetime'
 
 /** Etiquetas en español (espejo de appointmentStatus.js del backend). */
 export const STATUS_LABELS = {
@@ -42,6 +43,7 @@ export function allowedTransitions(status) {
 
 export const useAppointmentsStore = defineStore('appointments', () => {
   const appointments = ref([])
+  const timeBlocks = ref([])
   const loading = ref(false)
   const saving = ref(false)
   const error = ref('')
@@ -66,10 +68,13 @@ export const useAppointmentsStore = defineStore('appointments', () => {
     loading.value = true
     error.value = ''
     try {
-      const { data } = await api.get('/appointments', {
-        params: { from: fromDate, to: toDate },
-      })
+      const params = { from: fromDate, to: toDate }
+      const [{ data }, blocks] = await Promise.all([
+        api.get('/appointments', { params }),
+        api.get('/time-blocks', { params }),
+      ])
       appointments.value = data.appointments
+      timeBlocks.value = blocks.data.timeBlocks
       loadedFrom.value = data.from
       loadedTo.value = data.to
     } catch (err) {
@@ -101,6 +106,64 @@ export const useAppointmentsStore = defineStore('appointments', () => {
     }
   }
 
+  /** Ejecuta un guardado: marca `saving` y deja el motivo del fallo en `error`. */
+  async function save(request) {
+    saving.value = true
+    error.value = ''
+    try {
+      return (await request()).data
+    } catch (err) {
+      error.value = err?.response?.data?.message || friendlyAuthError(err)
+      throw err
+    } finally {
+      saving.value = false
+    }
+  }
+
+  /** GET /api/appointments/slots — horas libres para anotar una cita. */
+  async function fetchSlots({ serviceId, date, anyTime }) {
+    error.value = ''
+    try {
+      const { data } = await api.get('/appointments/slots', {
+        params: { serviceId, date, anyTime },
+      })
+      return data.slots
+    } catch (err) {
+      error.value = err?.response?.data?.message || friendlyAuthError(err)
+      throw err
+    }
+  }
+
+  /** Citas pendientes y confirmadas desde hoy (también con la cuenta bloqueada). */
+  async function fetchUpcoming() {
+    const { data } = await api.get('/appointments', {
+      params: { from: toISODate(), to: '9999-12-31' },
+    })
+    return data.appointments.filter((a) => ['pending', 'confirmed'].includes(a.status))
+  }
+
+  /** POST /api/appointments — cita anotada por el dueño. */
+  async function createAppointment(payload) {
+    const data = await save(() => api.post('/appointments', payload))
+    return data.appointment
+  }
+
+  /** POST /api/time-blocks — devuelve también cuántas citas ya había en ese tiempo. */
+  function createTimeBlock(payload) {
+    return save(() => api.post('/time-blocks', payload))
+  }
+
+  /** DELETE /api/time-blocks/:id */
+  async function removeTimeBlock(id) {
+    await save(() => api.delete(`/time-blocks/${id}`))
+    timeBlocks.value = timeBlocks.value.filter((b) => b._id !== id)
+  }
+
+  /** Bloqueos que tocan una fecha de calendario. */
+  function blocksOn(date) {
+    return timeBlocks.value.filter((b) => b.fromDate <= date && date <= b.toDate)
+  }
+
   function clearError() {
     error.value = ''
   }
@@ -113,6 +176,12 @@ export const useAppointmentsStore = defineStore('appointments', () => {
     byDate,
     fetchRange,
     changeStatus,
+    fetchSlots,
+    fetchUpcoming,
+    createAppointment,
+    createTimeBlock,
+    removeTimeBlock,
+    blocksOn,
     clearError,
   }
 })

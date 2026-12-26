@@ -29,6 +29,7 @@ import Agenda from '../views/panels/Agenda.vue'
 import Clients from '../views/panels/Clients.vue'
 import ClientDetail from '../views/panels/ClientDetail.vue'
 import Cash from '../views/panels/Cash.vue'
+import Plan from '../views/panels/Plan.vue'
 import HelpAssistant from '../components/HelpAssistant.vue'
 
 const routes = [
@@ -136,6 +137,7 @@ const routes = [
         component: Cash,
         meta: { roles: ['barber'] },
       },
+      { path: 'barbero/plan', name: 'barber-plan', component: Plan, meta: { roles: ['barber'] } },
       { path: 'barbero/agente', name: 'barber-help-assistant', component: HelpAssistant, meta: { roles: ['barber'] } },
       {
         path: 'barberia',
@@ -168,6 +170,7 @@ const routes = [
         component: Cash,
         meta: { roles: ['barbershop_owner'] },
       },
+      { path: 'barberia/plan', name: 'barbershop-plan', component: Plan, meta: { roles: ['barbershop_owner'] } },
       { path: 'barberia/agente', name: 'barbershop-help-assistant', component: HelpAssistant, meta: { roles: ['barbershop_owner'] } },
       {
         path: 'empleado',
@@ -214,6 +217,12 @@ router.beforeEach(async (to) => {
       return '/seleccionar-rol'
     }
 
+    // Cuenta bloqueada por falta de pago: solo puede ver Mi plan.
+    if (auth.isSuspended) {
+      const planPath = `${auth.panelPath}/plan`
+      return to.path === planPath || planPath
+    }
+
     const isOnboarding = Boolean(to.meta.onboarding)
 
     // Con rol pero sin perfil completo: no dejar avanzar al panel.
@@ -235,6 +244,7 @@ router.beforeEach(async (to) => {
   if (to.matched.some((record) => record.meta.guestOnly) && auth.isAuthenticated) {
     // Con sesión iniciada: según avance del onboarding, al onboarding o al panel.
     if (!auth.hasRole) return '/seleccionar-rol'
+    if (auth.isSuspended) return `${auth.panelPath}/plan`
     return auth.needsOnboarding ? auth.onboardingPath : auth.panelPath
   }
 

@@ -13,6 +13,7 @@ const groups = [
     title: 'Agenda y clientes',
     items: [
       { name: 'Gestión de citas', description: 'Revisa las solicitudes y administra los estados de tus turnos.' },
+      { name: 'Citas a mano y bloqueos', description: 'Anota las citas que te piden por teléfono o en el local, y bloquea horas o vacaciones.' },
       { name: 'Mensajes para WhatsApp', description: 'Abre textos preparados para confirmar, recordar o cancelar; tú los revisas y envías.' },
       { name: 'Historial de clientes', description: 'Consulta las reservas y guarda notas privadas para organizar la atención.' },
     ],

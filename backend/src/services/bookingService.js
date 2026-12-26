@@ -1,17 +1,18 @@
 /*
   Servicio de reservas: la ÚNICA puerta para consultar disponibilidad y crear
-  citas desde fuera del panel del dueño.
+  citas.
 
-  Lo usan dos consumidores:
+  Lo usan tres consumidores:
   1) La reserva pública (`/api/public/booking/:slug`) que ve el navegador.
   2) El agente de IA (WhatsApp / modo prueba), que agenda conversando.
+  3) El dueño, cuando anota una cita a mano desde su agenda.
 
   Tener la lógica en un solo lugar garantiza que el bot respete exactamente
   las mismas reglas que la web: horario del dueño, descansos, margen de
   cambio de turno, huecos en el pasado y concurrencia atómica.
 
   La autorización sigue siendo la misma: el dueño SIEMPRE se deduce del slug
-  del perfil, nunca de un id que mande el cliente.
+  del perfil o del token de sesión, nunca de un id que mande el cliente.
 */
 import mongoose from 'mongoose'
 
@@ -19,7 +20,8 @@ import { Profile } from '../models/Profile.js'
 import { Service } from '../models/Service.js'
 import { Schedule } from '../models/Schedule.js'
 import { Appointment } from '../models/Appointment.js'
-import { Client, normalizePhone } from '../models/Client.js'
+import { TimeBlock } from '../models/TimeBlock.js'
+import { Client, normalizePhone, phoneVariants } from '../models/Client.js'
 import { Notification } from '../models/Notification.js'
 import { User } from '../models/User.js'
 
@@ -33,14 +35,16 @@ import {
   STEP_MINUTES,
   occupiedSlotKeys,
   busyRangesFromAppointments,
+  busyRangesFromTimeBlocks,
   expandBusyRanges,
+  filterBusySlots,
   isSlotInPast,
   filterPastSlots,
   DEFAULT_BUFFER_MINUTES,
 } from '../utils/booking.js'
-import { timeToMinutes } from '../utils/scheduleValidation.js'
 import { wallClockToUtc, utcToWallClock } from '../utils/timezone.js'
 import { sendBookingEmail } from '../utils/mailer.js'
+import { canReceiveBookings } from './subscriptionService.js'
 import { getWhatsAppCapabilities, queueBookingWhatsApp } from './whatsappCloud.js'
 
 /**
@@ -63,6 +67,27 @@ export async function loadBookableProfile(slug) {
   return Profile.findOne({ slug, completedAt: { $ne: null } })
 }
 
+/**
+ * Perfil que hoy puede recibir reservas.
+ * Lanza 404 si no está publicado y 403 si el plan del dueño está vencido.
+ */
+async function requireBookableProfile(slug) {
+  const profile = await loadBookableProfile(slug)
+  if (!profile) {
+    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
+      code: 'PROFILE_NOT_BOOKABLE',
+    })
+  }
+  if (!(await canReceiveBookings(profile.owner))) {
+    throw new BookingError(
+      403,
+      'Este barbero no está recibiendo reservas en línea por ahora. Comunícate directamente con el negocio.',
+      { code: 'BOOKINGS_PAUSED' }
+    )
+  }
+  return profile
+}
+
 /** Datos públicos mínimos del perfil para la página de reserva. */
 export function publicProfileData(profile) {
   return {
@@ -81,12 +106,7 @@ export function publicProfileData(profile) {
  * Lanza 404 si el perfil no acepta reservas.
  */
 export async function getBookingInfo(slug) {
-  const profile = await loadBookableProfile(slug)
-  if (!profile) {
-    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
-      code: 'PROFILE_NOT_BOOKABLE',
-    })
-  }
+  const profile = await requireBookableProfile(slug)
 
   const services = await Service.find({ owner: profile.owner, isActive: true })
     .sort({ durationMinutes: 1, name: 1 })
@@ -95,75 +115,90 @@ export async function getBookingInfo(slug) {
   return { profile, services }
 }
 
+/** Lanza el error de negocio si la fecha no es un día real. */
+function assertDate(date) {
+  if (isValidDate(date)) return
+  throw new BookingError(422, 'Fecha inválida', {
+    code: 'INVALID_DATE',
+    errors: [{ path: 'date', message: 'Usa una fecha real en formato YYYY-MM-DD' }],
+  })
+}
+
+/** El servicio debe pertenecer al dueño y estar ACTIVO. */
+async function requireActiveService(ownerId, serviceId) {
+  if (typeof serviceId !== 'string' || !mongoose.Types.ObjectId.isValid(serviceId)) {
+    throw new BookingError(400, 'Identificador de servicio inválido', {
+      code: 'INVALID_SERVICE_ID',
+    })
+  }
+  const service = await Service.findOne({ _id: serviceId, owner: ownerId, isActive: true })
+  if (!service) {
+    throw new BookingError(404, 'Este servicio no está disponible', {
+      code: 'SERVICE_NOT_AVAILABLE',
+    })
+  }
+  return service
+}
+
+/** Día sin límites de horario, para cuando el dueño decide atender fuera de él. */
+const ANY_TIME_DAY = {
+  isWorkingDay: true,
+  blocks: [{ start: '00:00', end: '23:59' }],
+  breaks: [],
+}
+
+/**
+ * Huecos de un día según el horario (`offered`) y los que siguen libres tras
+ * descontar citas y bloqueos (`free`). No descuenta los que ya pasaron.
+ *
+ * `anyTime` ignora el horario y los bloqueos del dueño, nunca sus citas.
+ */
+async function daySlots({ ownerId, service, date, anyTime = false }) {
+  const [schedule, appointments, timeBlocks] = await Promise.all([
+    Schedule.findOne({ owner: ownerId }),
+    // Citas que ya ocupan espacio (pending/confirmed) en esa fecha.
+    Appointment.find({
+      owner: ownerId,
+      date,
+      status: { $in: ['pending', 'confirmed'] },
+    }).select('startMinutes endMinutes'),
+    anyTime
+      ? []
+      : TimeBlock.find({ owner: ownerId, fromDate: { $lte: date }, toDate: { $gte: date } }).lean(),
+  ])
+  const timezone = schedule?.timezone || 'America/Bogota'
+  const bufferMinutes = service.bufferMinutes ?? DEFAULT_BUFFER_MINUTES
+
+  const offered = computeAvailability({
+    date,
+    timezone,
+    day: anyTime ? ANY_TIME_DAY : schedule?.days?.[dayKeyFromDate(date)],
+    durationMinutes: service.durationMinutes,
+    stepMinutes: STEP_MINUTES,
+  })
+  // El margen de cambio de turno rodea cada cita existente: dentro de ese
+  // aire no se ofrece ningún inicio.
+  const free = filterBusySlots(offered, [
+    ...expandBusyRanges(busyRangesFromAppointments(appointments), bufferMinutes),
+    ...busyRangesFromTimeBlocks(timeBlocks, date),
+  ])
+  return { timezone, bufferMinutes, offered, free }
+}
+
 /**
  * Disponibilidad real de un día para un servicio.
  * Devuelve también `profile` y `service` para que el agente pueda responder
  * con nombre de negocio, precio y duración.
  */
 export async function getAvailability({ slug, serviceId, date }) {
-  const profile = await loadBookableProfile(slug)
-  if (!profile) {
-    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
-      code: 'PROFILE_NOT_BOOKABLE',
-    })
-  }
-
-  if (!isValidDate(date)) {
-    throw new BookingError(422, 'Fecha inválida', {
-      code: 'INVALID_DATE',
-      errors: [{ path: 'date', message: 'Usa una fecha real en formato YYYY-MM-DD' }],
-    })
-  }
-  if (typeof serviceId !== 'string' || !mongoose.Types.ObjectId.isValid(serviceId)) {
-    throw new BookingError(400, 'Identificador de servicio inválido', {
-      code: 'INVALID_SERVICE_ID',
-    })
-  }
-
-  // El servicio debe pertenecer al dueño del perfil y estar ACTIVO.
-  const service = await Service.findOne({
-    _id: serviceId,
-    owner: profile.owner,
-    isActive: true,
-  })
-  if (!service) {
-    throw new BookingError(404, 'Este servicio no está disponible', {
-      code: 'SERVICE_NOT_AVAILABLE',
-    })
-  }
-
-  const schedule = await Schedule.findOne({ owner: profile.owner })
-  const timezone = schedule?.timezone || 'America/Bogota'
-  const day = schedule?.days?.[dayKeyFromDate(date)]
-
-  // Citas que ya ocupan espacio (pending/confirmed) en esa fecha.
-  const existing = await Appointment.find({
-    owner: profile.owner,
+  const profile = await requireBookableProfile(slug)
+  assertDate(date)
+  const service = await requireActiveService(profile.owner, serviceId)
+  const { timezone, bufferMinutes, free } = await daySlots({
+    ownerId: profile.owner,
+    service,
     date,
-    status: { $in: ['pending', 'confirmed'] },
-  }).select('startMinutes endMinutes')
-
-  const theoretical = computeAvailability({
-    date,
-    timezone,
-    day,
-    durationMinutes: service.durationMinutes,
-    stepMinutes: STEP_MINUTES,
   })
-  // El margen de cambio de turno rodea cada cita existente: dentro de ese
-  // aire no se ofrece ningún inicio.
-  const busyRanges = expandBusyRanges(
-    busyRangesFromAppointments(existing),
-    service.bufferMinutes
-  )
-  const free = busyRanges.length
-    ? theoretical.filter(
-        (s) =>
-          !busyRanges.some(
-            (b) => s.startMinutes < b.endMinutes && b.startMinutes < s.endMinutes
-          )
-      )
-    : theoretical
 
   // Quita los huecos de HOY que ya quedaron en el pasado.
   const reservable = filterPastSlots(free, date, timezone)
@@ -175,11 +210,30 @@ export async function getAvailability({ slug, serviceId, date }) {
       date,
       timezone,
       durationMinutes: service.durationMinutes,
-      bufferMinutes: service.bufferMinutes ?? DEFAULT_BUFFER_MINUTES,
+      bufferMinutes,
       stepMinutes: STEP_MINUTES,
       slots: reservable.map((s) => ({ start: s.start, end: s.end })),
     },
   }
+}
+
+/**
+ * El dueño puede anotar a quien acaba de llegar: el hueco que empezó hace
+ * menos de un intervalo todavía cuenta.
+ */
+function ownerNow() {
+  return new Date(Date.now() - STEP_MINUTES * 60_000)
+}
+
+/** Huecos que el dueño puede usar para anotar una cita a mano. */
+export async function getOwnerSlots({ ownerId, serviceId, date, anyTime = false }) {
+  assertDate(date)
+  const service = await requireActiveService(ownerId, serviceId)
+  const { timezone, free } = await daySlots({ ownerId, service, date, anyTime })
+  return filterPastSlots(free, date, timezone, ownerNow()).map((s) => ({
+    start: s.start,
+    end: s.end,
+  }))
 }
 
 /**
@@ -201,25 +255,70 @@ export async function createBooking({
   whatsappOptIn = false,
   source = 'public',
 }) {
-  const profile = await loadBookableProfile(slug)
-  if (!profile) {
-    throw new BookingError(404, 'Este perfil no acepta reservas en línea', {
-      code: 'PROFILE_NOT_BOOKABLE',
-    })
-  }
+  const profile = await requireBookableProfile(slug)
+  const { appointment, service } = await insertAppointment({
+    ownerId: profile.owner,
+    location: profile.location,
+    serviceId,
+    date,
+    start,
+    name,
+    phone,
+    whatsappOptIn,
+    source,
+  })
 
+  await notifyOwnerOfBooking({
+    appointment,
+    service,
+    clientName: appointment.clientSnapshot.name,
+  })
+  await queueBookingWhatsApp(appointment)
+
+  return { appointment, service }
+}
+
+/**
+ * Cita que anota el propio dueño (le llamaron o llegaron al local). Nace
+ * confirmada y sin avisos automáticos: él ya habló con el cliente.
+ */
+export async function createOwnerBooking({ ownerId, serviceId, date, start, name, phone, anyTime = false }) {
+  const profile = await Profile.findOne({ owner: ownerId }).select('location')
+  const { appointment } = await insertAppointment({
+    ownerId,
+    location: profile?.location,
+    serviceId,
+    date,
+    start,
+    name,
+    phone,
+    anyTime,
+    source: 'owner',
+    status: 'confirmed',
+    by: ownerId,
+    now: ownerNow(),
+  })
+  return appointment
+}
+
+/** Valida, vuelve a calcular el hueco en el servidor y guarda la cita. */
+async function insertAppointment({
+  ownerId,
+  location,
+  serviceId,
+  date,
+  start,
+  name,
+  phone,
+  whatsappOptIn = false,
+  anyTime = false,
+  source,
+  status = 'pending',
+  by = null,
+  now = new Date(),
+}) {
   // --- Validaciones de entrada ---
-  if (typeof serviceId !== 'string' || !mongoose.Types.ObjectId.isValid(serviceId)) {
-    throw new BookingError(400, 'Identificador de servicio inválido', {
-      code: 'INVALID_SERVICE_ID',
-    })
-  }
-  if (!isValidDate(date)) {
-    throw new BookingError(422, 'Fecha inválida', {
-      code: 'INVALID_DATE',
-      errors: [{ path: 'date', message: 'Usa una fecha real en formato YYYY-MM-DD' }],
-    })
-  }
+  assertDate(date)
   if (typeof start !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) {
     throw new BookingError(422, 'Hora inválida', {
       code: 'INVALID_TIME',
@@ -242,33 +341,16 @@ export async function createBooking({
     })
   }
 
-  // --- Servicio activo y perteneciente al dueño ---
-  const service = await Service.findOne({
-    _id: serviceId,
-    owner: profile.owner,
-    isActive: true,
-  })
-  if (!service) {
-    throw new BookingError(404, 'Este servicio no está disponible', {
-      code: 'SERVICE_NOT_AVAILABLE',
-    })
-  }
-
-  // --- Horario del dueño y zona horaria ---
-  const schedule = await Schedule.findOne({ owner: profile.owner })
-  const timezone = schedule?.timezone || 'America/Bogota'
-  const day = schedule?.days?.[dayKeyFromDate(date)]
+  const service = await requireActiveService(ownerId, serviceId)
 
   // --- Recalcular la disponibilidad COMPLETA en el servidor ---
-  const theoretical = computeAvailability({
+  const { timezone, bufferMinutes, offered, free } = await daySlots({
+    ownerId,
+    service,
     date,
-    timezone,
-    day,
-    durationMinutes: service.durationMinutes,
-    stepMinutes: STEP_MINUTES,
+    anyTime,
   })
-  const startMinutes = timeToMinutes(start)
-  const requested = theoretical.find((s) => s.startMinutes === startMinutes)
+  const requested = offered.find((s) => s.start === start)
 
   if (!requested) {
     throw new BookingError(409, 'Ese horario ya no está disponible. Elige otro.', {
@@ -277,34 +359,28 @@ export async function createBooking({
   }
 
   // --- El hueco no puede haber quedado en el pasado ---
-  if (isSlotInPast({ date, start, timezone })) {
+  if (isSlotInPast({ date, start, timezone, now })) {
     throw new BookingError(422, 'Ese horario ya pasó. Elige una fecha y hora futuras.', {
       code: 'SLOT_IN_PAST',
     })
   }
 
-  // --- Descontar citas existentes (con el margen de cambio de turno) ---
-  const existing = await Appointment.find({
-    owner: profile.owner,
-    date,
-    status: { $in: ['pending', 'confirmed'] },
-  }).select('startMinutes endMinutes')
-  const bufferMinutes = service.bufferMinutes ?? DEFAULT_BUFFER_MINUTES
-  const busyRanges = expandBusyRanges(busyRangesFromAppointments(existing), bufferMinutes)
-  const stillFree = !busyRanges.some(
-    (b) => requested.startMinutes < b.endMinutes && b.startMinutes < requested.endMinutes
-  )
-  if (!stillFree) {
-    throw new BookingError(409, 'Ese horario ya fue reservado. Elige otro.', {
+  // --- Citas existentes (con su margen) y bloqueos del dueño ---
+  if (!free.includes(requested)) {
+    throw new BookingError(409, 'Ese horario ya está ocupado. Elige otro.', {
       code: 'SLOT_UNAVAILABLE',
     })
   }
 
   // --- Cliente (deduplicado por teléfono dentro del dueño) ---
-  let client = await Client.findOne({ owner: profile.owner, phoneNormalized: phoneDigits })
+  // "+57 300…" y "300…" son la misma persona.
+  let client = await Client.findOne({
+    owner: ownerId,
+    phoneNormalized: { $in: phoneVariants(phoneDigits) },
+  }).sort({ _id: 1 })
   if (!client) {
     client = await Client.create({
-      owner: profile.owner,
+      owner: ownerId,
       name: cleanName,
       phone: cleanPhone,
       phoneNormalized: phoneDigits,
@@ -330,7 +406,7 @@ export async function createBooking({
   let appointment
   try {
     appointment = await Appointment.create({
-      owner: profile.owner,
+      owner: ownerId,
       client: client._id,
       service: service._id,
       serviceSnapshot: {
@@ -343,7 +419,7 @@ export async function createBooking({
         phone: cleanPhone,
         whatsappOptIn: whatsappOptIn === true,
       },
-      locationSnapshot: profile.location || '',
+      locationSnapshot: location || '',
       date,
       timezone,
       localStart: requested.start,
@@ -353,9 +429,9 @@ export async function createBooking({
       startUtc,
       endUtc,
       occupiedSlots: occupied,
-      status: 'pending',
+      status,
       source,
-      statusHistory: [{ status: 'pending', at: new Date(), by: null }],
+      statusHistory: [{ status, at: new Date(), by }],
     })
   } catch (err) {
     if (err?.code === 11000) {
@@ -367,9 +443,6 @@ export async function createBooking({
     }
     throw err
   }
-
-  await notifyOwnerOfBooking({ appointment, service, clientName: cleanName })
-  await queueBookingWhatsApp(appointment)
 
   return { appointment, service }
 }

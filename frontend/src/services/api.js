@@ -29,6 +29,14 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem(TOKEN_KEY)
     }
+    // El administrador bloqueó la cuenta con el panel abierto: al recargar, el
+    // router lleva a Mi plan.
+    if (
+      error.response?.data?.code === 'ACCOUNT_SUSPENDED' &&
+      !window.location.pathname.endsWith('/plan')
+    ) {
+      window.location.reload()
+    }
     return Promise.reject(error)
   }
 )

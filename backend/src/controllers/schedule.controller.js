@@ -77,7 +77,7 @@ export async function putMySchedule(req, res, next) {
       const schedule = await Schedule.findOneAndUpdate(
         { owner: req.user._id },
         { $set: data, $setOnInsert: { owner: req.user._id } },
-        { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+        { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
       )
 
       // La respuesta refleja lo realmente persistido.
@@ -91,7 +91,7 @@ export async function putMySchedule(req, res, next) {
         $set: { timezone: newTimezone },
         $setOnInsert: { owner: req.user._id, days: defaultDays() },
       },
-      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
     )
     res.json({ schedule })
   } catch (err) {

@@ -129,6 +129,23 @@ describe('Notificaciones WhatsApp con Cloud API', () => {
     assert.equal((await WhatsAppOutbox.findById(reminder._id)).status, 'sent')
   })
 
+  test('el recordatorio espera la confirmación sin agotar los intentos', async () => {
+    const appointment = await createAppointment()
+    await queueBookingWhatsApp(appointment)
+    const filter = { appointment: appointment._id, templateName: 'reminder_client' }
+    let now = (await WhatsAppOutbox.findOne(filter)).scheduledAt
+
+    // Media hora sin confirmar: se reprograma cada minuto.
+    for (let minute = 0; minute < 30; minute += 1) {
+      await processWhatsAppOutbox({ now, limit: 10 })
+      now = new Date(now.getTime() + 61_000)
+    }
+    appointment.status = 'confirmed'
+    await appointment.save()
+    await processWhatsAppOutbox({ now, limit: 10 })
+    assert.equal((await WhatsAppOutbox.findOne(filter)).status, 'sent')
+  })
+
   test('sin consentimiento del cliente no se encola WhatsApp para él', async () => {
     const appointment = await createAppointment({ optIn: false })
     await queueBookingWhatsApp(appointment)

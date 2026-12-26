@@ -11,6 +11,7 @@ Información confirmada del producto:
 - El barbero selecciona el rol Barbero y completa su perfil con nombre profesional, descripción, teléfono y ubicación. La foto es opcional.
 - Al terminar el perfil se genera un enlace público. Para recibir reservas también debe crear servicios activos y configurar sus horarios.
 - Desde el panel puede revisar agenda, clientes y caja.
+- En la agenda, el botón Anotar cita guarda una cita que le pidieron por teléfono o en el local, y Bloquear tiempo cierra unas horas o días completos, como vacaciones.
 - Las cuentas de administrador se asignan mediante un proceso controlado; una persona no debe intentar elegir ese rol en el registro.
 - El asistente de ayuda solo explica pasos. No puede crear cuentas, cambiar datos, consultar cuentas ni confirmar pagos o reservas.
 

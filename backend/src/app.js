@@ -13,12 +13,15 @@ import serviceRoutes from './routes/service.routes.js'
 import scheduleRoutes from './routes/schedule.routes.js'
 import availabilityRoutes from './routes/availability.routes.js'
 import appointmentRoutes from './routes/appointment.routes.js'
+import timeBlockRoutes from './routes/timeBlock.routes.js'
 import clientRoutes from './routes/client.routes.js'
 import cashRoutes from './routes/cash.routes.js'
 import publicBookingRoutes from './routes/publicBooking.routes.js'
 import notificationRoutes from './routes/notification.routes.js'
 import assistantHelpRoutes from './routes/assistantHelp.routes.js'
+import subscriptionRoutes from './routes/subscription.routes.js'
 import whatsappRoutes from './routes/whatsapp.routes.js'
+import whatsappWebhookRoutes from './routes/whatsappWebhook.routes.js'
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -46,6 +49,9 @@ app.use(
     credentials: true,
   })
 )
+// Va antes de express.json(): necesita el cuerpo original para la firma de Meta.
+app.use('/api/whatsapp/webhook', whatsappWebhookRoutes)
+
 // Permite guardar una foto de perfil comprimida como data URL (sin aceptar
 // archivos grandes). El frontend limita la imagen a un tamaño pequeño antes
 // de enviarla.
@@ -70,11 +76,13 @@ app.use('/api/services', serviceRoutes)
 app.use('/api/schedule', scheduleRoutes)
 app.use('/api/availability', availabilityRoutes)
 app.use('/api/appointments', appointmentRoutes)
+app.use('/api/time-blocks', timeBlockRoutes)
 app.use('/api/clients', clientRoutes)
 app.use('/api/cash', cashRoutes)
 app.use('/api/public/booking', publicBookingRoutes)
 app.use('/api/notifications', notificationRoutes)
 app.use('/api/assistant', assistantHelpRoutes)
+app.use('/api/subscription', subscriptionRoutes)
 app.use('/api/whatsapp', whatsappRoutes)
 app.use('/api', notFoundHandler)
 

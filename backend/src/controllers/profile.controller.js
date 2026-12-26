@@ -1,4 +1,5 @@
 import { Profile, PROFILE_TYPES, REQUIRED_FIELDS } from '../models/Profile.js'
+import { ensureSubscription } from '../services/subscriptionService.js'
 
 /** Mapea rol de usuario -> tipo de perfil. Fuente de verdad del tipo. */
 const ROLE_TO_TYPE = {
@@ -107,7 +108,7 @@ export async function upsertMyProfile(req, res, next) {
     const profile = await Profile.findOneAndUpdate(
       { owner: req.user._id },
       { $set: { ...allowed, type } },
-      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
     )
 
     res.json({ profile })
@@ -151,6 +152,8 @@ export async function completeMyProfile(req, res, next) {
 
     profile.completedAt = new Date()
     await profile.save()
+    // La prueba gratis empieza al publicar el perfil, no al registrarse.
+    await ensureSubscription(req.user._id)
 
     res.json({ profile })
   } catch (err) {

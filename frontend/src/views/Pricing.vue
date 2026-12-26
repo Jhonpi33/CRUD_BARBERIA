@@ -4,6 +4,7 @@ const included = [
   'Catálogo de servicios, precios y duración',
   'Configuración de horarios y descansos',
   'Reservas públicas y agenda de citas',
+  'Citas anotadas a mano y bloqueo de horas o vacaciones',
   'Directorio de clientes e historial de citas',
   'Caja básica: apertura, ingresos, egresos y cierre',
   'Mensajes preparados para enviar manualmente por WhatsApp',
@@ -17,11 +18,15 @@ const faqs = [
   },
   {
     question: '¿Cuánto cuesta y cada cuánto se paga?',
-    answer: '$30.000 COP al mes. El pago se coordina directamente con el equipo de Elysia.',
+    answer: 'Los primeros 14 días son gratis. Después cuesta $30.000 COP al mes.',
   },
   {
-    question: '¿El sistema cobra en línea?',
-    answer: 'No hay cobro en línea. El pago se coordina directamente con Elysia.',
+    question: '¿Qué pasa cuando termina la prueba?',
+    answer: 'Decides si continúas. No pedimos tarjeta ni hacemos cobros automáticos.',
+  },
+  {
+    question: '¿Cómo pago mi plan?',
+    answer: 'En tu panel, en Mi plan, ves cómo pagar y envías el comprobante por WhatsApp.',
   },
   {
     question: '¿WhatsApp envía recordatorios automáticos?',
@@ -57,9 +62,9 @@ const faqs = [
         <ul class="pricing-card__features">
           <li v-for="item in included" :key="item">{{ item }}</li>
         </ul>
-        <RouterLink class="btn btn--primary" to="/registro">Crear cuenta</RouterLink>
+        <RouterLink class="btn btn--primary" to="/registro">Probar 14 días gratis</RouterLink>
         <p class="pricing-card__note">
-          El registro no realiza ningún cobro. El equipo coordina contigo la activación y el pago mensual.
+          La prueba empieza cuando publicas tu perfil. No necesitas tarjeta.
         </p>
       </article>
     </section>

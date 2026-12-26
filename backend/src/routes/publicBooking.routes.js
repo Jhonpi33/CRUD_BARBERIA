@@ -23,6 +23,18 @@ const bookingLimiter = rateLimit({
   message: { message: 'Demasiadas solicitudes. Intenta de nuevo en unos minutos.' },
 })
 
+/**
+ * Las consultas de lectura van aparte: cada fecha que mira un cliente es una
+ * petición, y en datos móviles muchas personas comparten la misma IP.
+ */
+const readLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: process.env.NODE_ENV === 'test' ? 10000 : 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Demasiadas solicitudes. Intenta de nuevo en unos minutos.' },
+})
+
 /** Reglas del slug público (misma forma que el resto del proyecto). */
 const slugRules = param('slug')
   .isString()
@@ -32,12 +44,12 @@ const slugRules = param('slug')
   .withMessage('Enlace inválido')
 
 /** GET /api/public/booking/:slug — perfil + servicios activos. */
-router.get('/:slug', bookingLimiter, validate([slugRules]), getPublicBookingInfo)
+router.get('/:slug', readLimiter, validate([slugRules]), getPublicBookingInfo)
 
 /** GET /api/public/booking/:slug/availability — huecos libres reales. */
 router.get(
   '/:slug/availability',
-  bookingLimiter,
+  readLimiter,
   validate([slugRules]),
   getPublicAvailability
 )

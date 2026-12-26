@@ -29,10 +29,13 @@ Cada carpeta tiene su propio package.json y su propio .env.example. No hay packa
   - Horarios: configuración semanal de atención, descansos y zona horaria (`/panel/barbero/horarios`).
   - Reservas públicas: disponibilidad en tiempo real y reserva de citas sin cuenta (`/u/:slug/reservar`).
   - Agenda: gestión de turnos diarios/semanales con control de estados y concurrencia atómica (`/panel/barbero/agenda`).
+  - Citas a mano y bloqueos: desde la agenda el barbero anota citas pedidas por teléfono o en el local, y bloquea horas o días completos (`/api/appointments`, `/api/time-blocks`).
   - Comunicación directa: botones de WhatsApp en cada tarjeta de cita (solicitud recibida, recordatorio, confirmación con fecha/hora/ubicación en enlace de mapa, "turno listo" y cancelación) con textos listos vía `frontend/src/utils/whatsapp.js` y enlaces de mapa vía `frontend/src/utils/maps.js`.
   - Clientes: directorio automático alimentado por reservas públicas, detalle con historial y ficha técnica de notas privadas (`/panel/barbero/clientes`).
   - Caja: sesión con apertura (fondo inicial), ingresos/egresos, cobro de citas en un clic desde la agenda y cierre con cuadre (`/panel/barbero/caja`).
   - Notificaciones internas del panel y correos de confirmación al dueño.
+  - Mi plan: prueba gratis de 14 días desde que se publica el perfil, estado del plan, cómo pagar y pagos registrados (`/panel/barbero/plan`).
+- **Panel del Administrador** (`/panel/admin`): cuentas registradas, estado del plan de cada una, registro manual de pagos, bloqueo y activación de cuentas, y total recibido en el mes.
 
 NO construir todavía: pasarelas de pago en línea (Nequi/Daviplata/tarjetas), inventario de productos, reportes financieros avanzados (comisiones, utilidades), IA, ni módulo de equipo/empleados de barbería.
 

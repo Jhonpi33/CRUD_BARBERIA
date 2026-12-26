@@ -75,7 +75,7 @@ const plans = [
       'Directorio e historial de clientes',
       'Caja básica y mensajes manuales para WhatsApp',
     ],
-    cta: 'Crear cuenta',
+    cta: 'Probar 14 días gratis',
   },
 ]
 
@@ -98,7 +98,7 @@ const faqs = [
   {
     question: '¿Cómo se paga el plan?',
     answer:
-      'El pago mensual se coordina directamente con el equipo de Elysia.',
+      'Los primeros 14 días son gratis y sin tarjeta. Después ves en tu panel cómo pagar cada mes.',
   },
   {
     question: '¿Después seguirá costando lo mismo?',
@@ -122,7 +122,7 @@ const faqs = [
           Recibe reservas desde tu perfil, organiza tus citas y registra tu caja.
         </p>
         <div class="hero__actions">
-          <RouterLink class="btn btn--primary btn--lg" to="/registro">Crear cuenta</RouterLink>
+          <RouterLink class="btn btn--primary btn--lg" to="/registro">Probar 14 días gratis</RouterLink>
           <RouterLink class="btn btn--secondary btn--lg" to="/precios">Ver precios</RouterLink>
         </div>
       </div>
@@ -296,7 +296,7 @@ const faqs = [
       <p class="section__lead">
         Crea tu perfil y comparte tu enlace para recibir reservas.
       </p>
-      <RouterLink class="btn btn--primary btn--lg" to="/registro">Crear cuenta</RouterLink>
+      <RouterLink class="btn btn--primary btn--lg" to="/registro">Probar 14 días gratis</RouterLink>
     </section>
   </div>
 </template>

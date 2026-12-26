@@ -64,7 +64,7 @@ export async function callGemini(body, { timeoutMs = CALL_TIMEOUT_MS, retries = 
     )
   }
 
-  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash'
+  const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash'
   const url = `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`
 
   let lastError = null
@@ -144,7 +144,11 @@ CONTEXTO
 - Zona horaria del negocio: ${timezone}.
 - Próximos días (úsalos para entender "mañana", "el viernes", etc.):
 ${days}
-- La persona que escribe${context.name ? ` se llama ${context.name}` : ''} y su teléfono ya está verificado${context.phone ? ` (${context.phone})` : ''}.
+- La persona que escribe${context.name ? ` se llama ${context.name}` : ''}${
+    context.phone
+      ? ` y su teléfono ya está verificado (${context.phone})`
+      : ' y WhatsApp no comparte su teléfono: no puedes agendarle ni ver sus citas; explícaselo y sugiere hablar con el barbero'
+  }.
 
 CÓMO TRABAJAS
 1. Habla en español, cercano y breve: máximo 4 líneas por respuesta. Sin tablas ni markdown.
@@ -218,7 +222,8 @@ export async function runAgent({
         systemInstruction: { parts: [{ text: system }] },
         contents,
         tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 600 },
+        // Los modelos actuales también gastan tokens de salida al razonar.
+        generationConfig: { maxOutputTokens: 4096 },
       },
       { timeoutMs: Math.min(remaining, CALL_TIMEOUT_MS) }
     )
@@ -240,13 +245,13 @@ export async function runAgent({
 
     const responses = []
     for (const part of calls) {
-      const name = part.functionCall.name
+      const { id, name } = part.functionCall
       const args = part.functionCall.args || {}
       toolCalls.push({ name, args })
 
       const result = await executeTool(name, args, context)
       if (name === 'book_appointment' && result?.ok) booking = result
-      responses.push({ functionResponse: { name, response: result } })
+      responses.push({ functionResponse: { ...(id ? { id } : {}), name, response: result } })
     }
     contents.push({ role: 'user', parts: responses })
   }

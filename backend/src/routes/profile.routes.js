@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { body, param } from 'express-validator'
 
 import { validate } from '../middleware/validate.js'
-import { requireAuth } from '../middleware/auth.js'
+import { requireAuth, requireSession } from '../middleware/auth.js'
 import {
   getMyProfile,
   upsertMyProfile,
@@ -103,7 +103,7 @@ const updateValidators = [
 ]
 
 /** Mi perfil (GET). */
-router.get('/me', requireAuth, getMyProfile)
+router.get('/me', requireSession, getMyProfile)
 
 /** Crear/actualizar mi perfil (PUT), con guardado parcial permitido. */
 router.put('/me', requireAuth, validate(updateValidators), upsertMyProfile)

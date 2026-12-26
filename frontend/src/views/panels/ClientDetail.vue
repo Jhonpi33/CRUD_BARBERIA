@@ -191,11 +191,11 @@ const frequencyLabel = computed(() =>
   fidelity.value.avgDays ? `cada ${fidelity.value.avgDays} días` : '—'
 )
 
-/** Enlace para que el barbero cree una cita por el cliente (enlace público). */
-const bookingLink = computed(() => {
-  const slug = auth.profile?.slug
-  return slug ? `/u/${slug}/reservar` : null
-})
+/** Agenda con el formulario de cita abierto y los datos de este cliente. */
+const bookingRoute = computed(() => ({
+  path: `${auth.panelPath}/agenda`,
+  query: { nombre: client.value?.name, telefono: client.value?.phone },
+}))
 
 const callLink = computed(() =>
   client.value?.phone ? `tel:${client.value.phone.replace(/\s+/g, '')}` : null
@@ -339,16 +339,13 @@ async function copyPhone() {
           <a v-if="callLink" class="btn btn--secondary client__cta" :href="callLink">
             <Icon name="phone" :size="18" /> Llamar
           </a>
-          <a
-            v-if="bookingLink"
+          <RouterLink
             class="btn btn--primary client__cta"
-            :href="bookingLink"
-            target="_blank"
-            rel="noopener"
-            title="Agendar una cita para este cliente"
+            :to="bookingRoute"
+            title="Anotar una cita para este cliente"
           >
-            <Icon name="calendar" :size="18" /> Agendar cita
-          </a>
+            <Icon name="calendar" :size="18" /> Anotar cita
+          </RouterLink>
           <a
             v-if="nearestUpcoming && waRemindLink(nearestUpcoming)"
             class="btn client__cta client__cta--remind"

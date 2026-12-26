@@ -70,7 +70,7 @@ export async function updateService(req, res, next) {
     const service = await Service.findOneAndUpdate(
       { _id: req.params.id, owner: req.user._id },
       { $set: pick(req.body) },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     )
     if (!service) return res.status(404).json({ message: 'Servicio no encontrado' })
     res.json({ service })
@@ -91,7 +91,7 @@ export async function updateServiceStatus(req, res, next) {
     const service = await Service.findOneAndUpdate(
       { _id: req.params.id, owner: req.user._id },
       { $set: { isActive: req.body.isActive } },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     )
     if (!service) return res.status(404).json({ message: 'Servicio no encontrado' })
     res.json({ service })
