@@ -13,6 +13,7 @@ import serviceRoutes from './routes/service.routes.js'
 import scheduleRoutes from './routes/schedule.routes.js'
 import availabilityRoutes from './routes/availability.routes.js'
 import appointmentRoutes from './routes/appointment.routes.js'
+import timeBlockRoutes from './routes/timeBlock.routes.js'
 import clientRoutes from './routes/client.routes.js'
 import cashRoutes from './routes/cash.routes.js'
 import publicBookingRoutes from './routes/publicBooking.routes.js'
@@ -75,6 +76,7 @@ app.use('/api/services', serviceRoutes)
 app.use('/api/schedule', scheduleRoutes)
 app.use('/api/availability', availabilityRoutes)
 app.use('/api/appointments', appointmentRoutes)
+app.use('/api/time-blocks', timeBlockRoutes)
 app.use('/api/clients', clientRoutes)
 app.use('/api/cash', cashRoutes)
 app.use('/api/public/booking', publicBookingRoutes)

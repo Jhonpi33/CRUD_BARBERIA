@@ -60,7 +60,7 @@ function pad2(n) {
 }
 
 /** Fecha de calendario 'YYYY-MM-DD' de un instante, en una zona IANA. */
-function calendarDateOf(ms, timeZone) {
+export function calendarDateOf(ms, timeZone) {
   const w = utcToWallClock(ms, timeZone)
   return `${w.year}-${pad2(w.month)}-${pad2(w.day)}`
 }
@@ -204,6 +204,19 @@ export function busyRangeFromAppointment(appointment) {
   const end = Number.isInteger(a.endMinutes) ? a.endMinutes : timeToMinutes(a.localEnd)
   if (start === null || end === null || !Number.isInteger(start) || !Number.isInteger(end)) return null
   return { startMinutes: start, endMinutes: end }
+}
+
+/**
+ * Rangos que los bloqueos del dueño quitan de UNA fecha. Sin horas, el día
+ * entero. No llevan margen de cambio de turno: se respetan tal como se piden.
+ */
+export function busyRangesFromTimeBlocks(timeBlocks, date) {
+  return (Array.isArray(timeBlocks) ? timeBlocks : [])
+    .filter((b) => b.fromDate <= date && date <= b.toDate)
+    .map((b) => ({
+      startMinutes: b.start ? timeToMinutes(b.start) : 0,
+      endMinutes: b.end ? timeToMinutes(b.end) : 24 * 60,
+    }))
 }
 
 /** Extrae los rangos ocupados de una lista de citas, descartando nulos. */

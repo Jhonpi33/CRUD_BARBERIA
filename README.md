@@ -60,7 +60,7 @@ En desarrollo el frontend llama al backend en `/api` (proxy de Vite hacia
   - **Servicios**: Gestión completa de cortes y servicios con precios y duraciones.
   - **Horarios**: Configuración de jornada semanal, bloques de atención y descansos con soporte de zonas horarias.
   - **Reservas en línea**: Flujo público en `/u/:slug/reservar` con recálculo de disponibilidad y prevención de solapes atómica.
-  - **Agenda**: Gestión de turnos, confirmación, cancelación y finalización de citas.
+  - **Agenda**: Gestión de turnos, confirmación, cancelación y finalización de citas. El barbero también anota citas a mano y bloquea horas o días.
   - **Clientes**: Directorio generado automáticamente desde las reservas públicas con historial de citas.
   - **Notificaciones**: Avisos internos en el panel y correo electrónico al dueño al recibir reservas.
   - **Mi plan**: Prueba gratis de 14 días, estado del plan, cómo pagar y pagos registrados.

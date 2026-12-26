@@ -4,6 +4,7 @@ const included = [
   'Catálogo de servicios, precios y duración',
   'Configuración de horarios y descansos',
   'Reservas públicas y agenda de citas',
+  'Citas anotadas a mano y bloqueo de horas o vacaciones',
   'Directorio de clientes e historial de citas',
   'Caja básica: apertura, ingresos, egresos y cierre',
   'Mensajes preparados para enviar manualmente por WhatsApp',

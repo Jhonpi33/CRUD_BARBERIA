@@ -6,6 +6,8 @@ import { validate } from '../middleware/validate.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import {
   listAppointments,
+  listOwnerSlots,
+  createAppointment,
   getAppointment,
   updateAppointmentStatus,
   cancelAppointment,
@@ -21,6 +23,12 @@ router.use(requireAuth, requireRole('barber', 'barbershop_owner'))
 
 /** GET /api/appointments?from=YYYY-MM-DD&to=YYYY-MM-DD */
 router.get('/', listAppointments)
+
+/** GET /api/appointments/slots?date=&serviceId=&anyTime=true — huecos para anotar una cita. */
+router.get('/slots', listOwnerSlots)
+
+/** POST /api/appointments — { serviceId, date, start, name, phone, anyTime } (valida bookingService). */
+router.post('/', createAppointment)
 
 /** GET /api/appointments/:id */
 router.get('/:id', getAppointment)
