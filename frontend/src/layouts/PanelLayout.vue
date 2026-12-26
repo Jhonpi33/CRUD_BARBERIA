@@ -13,8 +13,11 @@ const plan = useSubscriptionStore()
 // Ruta base del panel según el rol (barber y barbershop comparten vistas).
 const base = computed(() => (auth.role === 'barber' ? '/panel/barbero' : '/panel/barberia'))
 
-// Solo barbero y dueño de barbería tienen sub-secciones con navegación.
-const hasNav = computed(() => ['barber', 'barbershop_owner'].includes(auth.role))
+// Solo barbero y dueño de barbería tienen sub-secciones con navegación. Una
+// cuenta bloqueada solo ve Mi plan, así que tampoco la necesita.
+const hasNav = computed(
+  () => ['barber', 'barbershop_owner'].includes(auth.role) && !auth.isSuspended
+)
 
 const planPath = computed(() => `${base.value}/plan`)
 

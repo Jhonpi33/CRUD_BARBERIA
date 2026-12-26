@@ -3,6 +3,7 @@
   y, si está activado, pausa de reservas para cuentas vencidas.
 */
 import { Subscription } from '../models/Subscription.js'
+import { User } from '../models/User.js'
 import {
   MONTHLY_PRICE_COP,
   TRIAL_DAYS,
@@ -150,10 +151,21 @@ export async function voidLastPayment({ ownerId, requestId }) {
 }
 
 /**
- * ¿Puede recibir reservas nuevas? Una cuenta sin plan registrado nunca se
- * bloquea: su prueba empieza cuando el dueño entra al panel.
+ * Bloquea o reactiva una cuenta a mano. No borra nada ni cancela citas: el
+ * dueño solo conserva Mi plan y la lista de las citas que ya tenía.
+ */
+export async function setSuspended(ownerId, suspended, now = new Date()) {
+  const suspendedAt = suspended ? now : null
+  await User.updateOne({ _id: ownerId }, { $set: { suspendedAt } })
+  return suspendedAt
+}
+
+/**
+ * ¿Puede recibir reservas nuevas? Una cuenta sin plan registrado no se pausa
+ * sola: su prueba empieza cuando el dueño entra al panel.
  */
 export async function canReceiveBookings(ownerId, now = new Date()) {
+  if (await User.exists({ _id: ownerId, suspendedAt: { $ne: null } })) return false
   if (!billingEnforced()) return true
   const subscription = await Subscription.findOne({ owner: ownerId })
     .select('trialEndsAt paidUntil')

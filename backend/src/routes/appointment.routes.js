@@ -3,7 +3,7 @@ import { body } from 'express-validator'
 import rateLimit from 'express-rate-limit'
 
 import { validate } from '../middleware/validate.js'
-import { requireAuth, requireRole } from '../middleware/auth.js'
+import { requireAuth, requireRole, requireSession } from '../middleware/auth.js'
 import {
   listAppointments,
   listOwnerSlots,
@@ -19,10 +19,15 @@ const router = Router()
  * Roles que pueden administrar citas: barber y barbershop_owner.
  * admin y barber_employee NO (sin permisos agregados por conveniencia).
  */
-router.use(requireAuth, requireRole('barber', 'barbershop_owner'))
+const ownerRoles = requireRole('barber', 'barbershop_owner')
 
-/** GET /api/appointments?from=YYYY-MM-DD&to=YYYY-MM-DD */
-router.get('/', listAppointments)
+/**
+ * GET /api/appointments?from=YYYY-MM-DD&to=YYYY-MM-DD
+ * También para cuentas bloqueadas: sus clientes ya reservaron y los esperan.
+ */
+router.get('/', requireSession, ownerRoles, listAppointments)
+
+router.use(requireAuth, ownerRoles)
 
 /** GET /api/appointments/slots?date=&serviceId=&anyTime=true — huecos para anotar una cita. */
 router.get('/slots', listOwnerSlots)

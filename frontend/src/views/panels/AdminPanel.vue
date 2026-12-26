@@ -1,11 +1,11 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import api from '../../services/api'
 import Icon from '../../components/Icon.vue'
 import { friendlyAuthError } from '../../stores/auth'
 import { useToastsStore } from '../../stores/toasts'
 import { moneyLabel, shortDate } from '../../utils/datetime'
-import { PAYMENT_METHOD_LABEL, PLAN_STATUS, monthsLabel } from '../../utils/billing'
+import { PAYMENT_METHOD_LABEL, PLAN_STATUS, SUSPENDED_STATUS, monthsLabel } from '../../utils/billing'
 
 const PAYING_ROLES = ['barber', 'barbershop_owner']
 const MONTHLY_PRICE = 30000
@@ -20,12 +20,22 @@ const error = ref('')
 
 const overview = ref(null)
 
+// Deja a la vista solo las cuentas vencidas, para decidir a cuáles bloquear.
+const onlyDue = ref(false)
+const visibleUsers = computed(() =>
+  onlyDue.value
+    ? users.value.filter((u) => ['grace', 'expired'].includes(u.subscription?.status))
+    : users.value
+)
+
 // Pago que se está registrando (un formulario a la vez).
 const payment = ref(null)
 const saving = ref(false)
 const paymentError = ref('')
 // Cuenta cuyo último pago se va a anular (pide confirmación).
 const voiding = ref(null)
+// Cuenta que se va a bloquear (pide confirmación).
+const blocking = ref(null)
 
 function roleLabel(role) {
   return {
@@ -68,6 +78,7 @@ async function loadUsers() {
 
 function openPayment(user) {
   voiding.value = null
+  blocking.value = null
   paymentError.value = ''
   payment.value = {
     userId: user.id,
@@ -82,8 +93,34 @@ function openPayment(user) {
 
 function askVoid(user) {
   payment.value = null
+  blocking.value = null
   paymentError.value = ''
   voiding.value = user.id
+}
+
+function askBlock(user) {
+  payment.value = null
+  voiding.value = null
+  paymentError.value = ''
+  blocking.value = user.id
+}
+
+/** Bloquea o reactiva la cuenta sin tocar su plan ni sus datos. */
+async function setSuspended(user, suspended) {
+  if (saving.value) return
+  saving.value = true
+  paymentError.value = ''
+  try {
+    const { data } = await api.patch(`/admin/users/${user.id}/suspension`, { suspended })
+    user.suspendedAt = data.suspendedAt
+    blocking.value = null
+    toast.success(suspended ? 'Cuenta bloqueada' : 'Cuenta activada', user.name)
+  } catch (err) {
+    if (suspended) paymentError.value = friendlyAuthError(err)
+    else toast.error('No se pudo activar la cuenta', friendlyAuthError(err))
+  } finally {
+    saving.value = false
+  }
 }
 
 /** Ejecuta un cambio del plan y actualiza la cuenta y los totales. */
@@ -94,6 +131,7 @@ async function changePlan(user, request, done) {
   try {
     const { data } = await request()
     user.subscription = data.subscription
+    if ('suspendedAt' in data) user.suspendedAt = data.suspendedAt
     payment.value = null
     voiding.value = null
     toast.success(done, `${user.name}: plan hasta el ${shortDate(data.subscription.accessUntil)}.`)
@@ -165,6 +203,9 @@ onMounted(loadUsers)
         />
         <button class="btn btn--primary" type="submit" :disabled="loading">Buscar</button>
       </div>
+      <label class="admin-view__filter">
+        <input v-model="onlyDue" type="checkbox" /> Ver solo las vencidas, por cobrar
+      </label>
     </form>
 
     <p v-if="error" class="form__error" role="alert">{{ error }}</p>
@@ -175,7 +216,8 @@ onMounted(loadUsers)
       <p class="admin-view__count">
         {{ total > users.length ? `Mostrando ${users.length} de ${total} cuentas` : `${total} ${total === 1 ? 'cuenta' : 'cuentas'}` }}
       </p>
-      <article v-for="user in users" :key="user.id" class="admin-user">
+      <p v-if="!visibleUsers.length" class="admin-view__empty">No hay cuentas vencidas.</p>
+      <article v-for="user in visibleUsers" :key="user.id" class="admin-user">
         <div class="admin-user__identity">
           <span class="admin-user__avatar" aria-hidden="true"><Icon name="user" :size="18" /></span>
           <div class="admin-user__text">
@@ -192,6 +234,9 @@ onMounted(loadUsers)
         </div>
 
         <div v-if="PAYING_ROLES.includes(user.role)" class="admin-plan">
+          <span v-if="user.suspendedAt" class="badge" :class="SUSPENDED_STATUS.badge">
+            {{ SUSPENDED_STATUS.label }}
+          </span>
           <template v-if="user.subscription">
             <span class="badge" :class="PLAN_STATUS[user.subscription.status].badge">
               {{ PLAN_STATUS[user.subscription.status].label }}
@@ -209,6 +254,18 @@ onMounted(loadUsers)
             >
               Anular último pago
             </button>
+            <button
+              v-if="user.suspendedAt"
+              class="btn btn--ghost btn--sm"
+              type="button"
+              :disabled="saving"
+              @click="setSuspended(user, false)"
+            >
+              Activar sin pago
+            </button>
+            <button v-else class="btn btn--ghost btn--sm" type="button" :disabled="saving" @click="askBlock(user)">
+              Bloquear
+            </button>
             <button class="btn btn--secondary btn--sm" type="button" :disabled="saving" @click="openPayment(user)">
               Registrar pago
             </button>
@@ -224,6 +281,18 @@ onMounted(loadUsers)
           <div class="admin-payment__actions">
             <button class="btn btn--ghost btn--sm" type="button" :disabled="saving" @click="voiding = null">Conservar pago</button>
             <button class="btn btn--danger btn--sm" type="button" :disabled="saving" @click="voidPayment(user)">Anular pago</button>
+          </div>
+        </div>
+
+        <div v-if="blocking === user.id" class="admin-payment">
+          <p>
+            ¿Bloquear a {{ user.name }}? Solo podrá ver Mi plan y las citas que ya tenía, y su enlace dejará de
+            recibir reservas. No se borra nada. Al registrar un pago se activa sola.
+          </p>
+          <p v-if="paymentError" class="form__error" role="alert">{{ paymentError }}</p>
+          <div class="admin-payment__actions">
+            <button class="btn btn--ghost btn--sm" type="button" :disabled="saving" @click="blocking = null">Cancelar</button>
+            <button class="btn btn--danger btn--sm" type="button" :disabled="saving" @click="setSuspended(user, true)">Bloquear cuenta</button>
           </div>
         </div>
 
@@ -277,6 +346,7 @@ onMounted(loadUsers)
 .admin-view__search-label { display: block; margin-bottom: var(--space-2); font-size: var(--font-size-sm); font-weight: 600; }
 .admin-view__search-row { display: flex; gap: var(--space-2); }
 .admin-view__search-row .form__input { flex: 1; min-width: 0; }
+.admin-view__filter { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--font-size-sm); cursor: pointer; }
 .admin-view__empty { padding: var(--space-6); text-align: center; color: var(--text-muted); background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-md); }
 .admin-view__list { display: grid; gap: var(--space-3); }
 .admin-user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }

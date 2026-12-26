@@ -35,7 +35,7 @@ Cada carpeta tiene su propio package.json y su propio .env.example. No hay packa
   - Caja: sesión con apertura (fondo inicial), ingresos/egresos, cobro de citas en un clic desde la agenda y cierre con cuadre (`/panel/barbero/caja`).
   - Notificaciones internas del panel y correos de confirmación al dueño.
   - Mi plan: prueba gratis de 14 días desde que se publica el perfil, estado del plan, cómo pagar y pagos registrados (`/panel/barbero/plan`).
-- **Panel del Administrador** (`/panel/admin`): cuentas registradas, estado del plan de cada una, registro manual de pagos y total recibido en el mes.
+- **Panel del Administrador** (`/panel/admin`): cuentas registradas, estado del plan de cada una, registro manual de pagos, bloqueo y activación de cuentas, y total recibido en el mes.
 
 NO construir todavía: pasarelas de pago en línea (Nequi/Daviplata/tarjetas), inventario de productos, reportes financieros avanzados (comisiones, utilidades), IA, ni módulo de equipo/empleados de barbería.
 

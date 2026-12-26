@@ -10,6 +10,7 @@ import { adminSubscriptionView } from '../services/subscriptionService.js'
 import {
   adminBillingOverview,
   adminRecordPayment,
+  adminSetSuspension,
   adminVoidPayment,
 } from '../controllers/subscription.controller.js'
 
@@ -39,7 +40,7 @@ router.get(
 
       const [users, total] = await Promise.all([
         User.find(filter)
-          .select('name email role emailVerifiedAt createdAt')
+          .select('name email role emailVerifiedAt suspendedAt createdAt')
           .sort({ createdAt: -1, _id: -1 })
           .limit(limit)
           .lean(),
@@ -58,6 +59,7 @@ router.get(
           email: user.email,
           role: user.role,
           emailVerified: user.emailVerifiedAt !== null,
+          suspendedAt: user.suspendedAt ?? null,
           createdAt: user.createdAt,
           subscription: adminSubscriptionView(byOwner.get(String(user._id))),
         })),
@@ -130,6 +132,19 @@ router.post(
       .withMessage('La referencia admite hasta 80 caracteres'),
   ]),
   adminRecordPayment
+)
+
+/** Bloquea o reactiva a mano una cuenta que no ha pagado. */
+router.patch(
+  '/users/:id/suspension',
+  requireAuth,
+  requireRole('admin'),
+  validate([
+    body('suspended')
+      .isBoolean({ strict: true })
+      .withMessage('Indica si la cuenta queda bloqueada'),
+  ]),
+  adminSetSuspension
 )
 
 router.delete(

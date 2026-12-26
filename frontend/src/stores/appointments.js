@@ -9,6 +9,7 @@ import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import api from '../services/api'
 import { friendlyAuthError } from './auth'
+import { toISODate } from '../utils/datetime'
 
 /** Etiquetas en español (espejo de appointmentStatus.js del backend). */
 export const STATUS_LABELS = {
@@ -133,6 +134,14 @@ export const useAppointmentsStore = defineStore('appointments', () => {
     }
   }
 
+  /** Citas pendientes y confirmadas desde hoy (también con la cuenta bloqueada). */
+  async function fetchUpcoming() {
+    const { data } = await api.get('/appointments', {
+      params: { from: toISODate(), to: '9999-12-31' },
+    })
+    return data.appointments.filter((a) => ['pending', 'confirmed'].includes(a.status))
+  }
+
   /** POST /api/appointments — cita anotada por el dueño. */
   async function createAppointment(payload) {
     const data = await save(() => api.post('/appointments', payload))
@@ -168,6 +177,7 @@ export const useAppointmentsStore = defineStore('appointments', () => {
     fetchRange,
     changeStatus,
     fetchSlots,
+    fetchUpcoming,
     createAppointment,
     createTimeBlock,
     removeTimeBlock,

@@ -3,7 +3,7 @@ import { body } from 'express-validator'
 import rateLimit from 'express-rate-limit'
 
 import { validate } from '../middleware/validate.js'
-import { requireAuth } from '../middleware/auth.js'
+import { requireSession } from '../middleware/auth.js'
 import {
   register,
   login,
@@ -90,7 +90,7 @@ router.post(
   login
 )
 
-router.get('/me', requireAuth, me)
+router.get('/me', requireSession, me)
 router.post('/login/verify-code', authLimiter, validate([
   body('challengeToken').isString().matches(/^[a-f0-9]{64}$/),
   body('code').isString().matches(/^\d{6}$/),
@@ -125,7 +125,7 @@ router.post(
 
 router.patch(
   '/role',
-  requireAuth,
+  requireSession,
   validate([body('role').isString().withMessage('El rol es obligatorio')]),
   setOwnRole
 )
@@ -136,7 +136,7 @@ router.patch(
  */
 router.patch(
   '/me',
-  requireAuth,
+  requireSession,
   validate([
     body('name')
       .optional()

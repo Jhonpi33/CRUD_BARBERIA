@@ -231,6 +231,64 @@ describe('Pausa de reservas', () => {
   })
 })
 
+describe('Bloqueo por falta de pago', () => {
+  const suspend = (admin, id, suspended) =>
+    req('PATCH', `/api/admin/users/${id}/suspension`, { token: admin.token, body: { suspended } })
+
+  test('cierra el panel y las reservas, conserva los datos y se reactiva al pagar', async () => {
+    const [admin, barber] = [await createAdmin(), await createBarber()]
+    const get = (path) => req('GET', path, { token: barber.token })
+    const publicUrl = `/api/public/booking/${barber.slug}`
+    await req('POST', '/api/services', {
+      token: barber.token,
+      body: { name: 'Corte', price: 20000, durationMinutes: 30 },
+    })
+
+    const blocked = await suspend(admin, barber.id, true)
+    assert.equal(blocked.status, 200)
+    assert.ok(blocked.data.suspendedAt)
+
+    for (const path of ['/api/services', '/api/clients', '/api/cash/current', '/api/time-blocks', '/api/appointments/slots']) {
+      const r = await get(path)
+      assert.equal(r.status, 403, path)
+      assert.equal(r.data.code, 'ACCOUNT_SUSPENDED', path)
+    }
+    assert.equal((await req('PUT', '/api/profile/me', { token: barber.token, body: {} })).status, 403)
+    assert.equal((await req('POST', '/api/appointments', { token: barber.token, body: {} })).status, 403)
+    // Conserva su sesión, su plan y las citas que ya tenía.
+    assert.ok((await get('/api/auth/me')).data.user.suspendedAt)
+    assert.equal((await get('/api/profile/me')).status, 200)
+    assert.equal((await get('/api/subscription/me')).data.subscription.suspended, true)
+    assert.equal((await get('/api/appointments')).status, 200)
+    // Se pausa aunque BILLING_ENFORCED esté apagado y el plan siga vigente.
+    assert.equal((await req('GET', publicUrl)).data.code, 'BOOKINGS_PAUSED')
+
+    const paid = await req('POST', `/api/admin/users/${barber.id}/payments`, {
+      token: admin.token,
+      body: payment(),
+    })
+    assert.equal(paid.data.suspendedAt, null)
+    assert.equal((await get('/api/services')).data.services.length, 1)
+    assert.equal((await req('GET', publicUrl)).status, 200)
+  })
+
+  test('el administrador puede reactivar sin pago', async () => {
+    const [admin, barber] = [await createAdmin(), await createBarber()]
+    await suspend(admin, barber.id, true)
+    assert.equal((await suspend(admin, barber.id, false)).data.suspendedAt, null)
+    assert.equal((await req('GET', '/api/services', { token: barber.token })).status, 200)
+  })
+
+  test('solo un administrador bloquea, y nunca a otro administrador', async () => {
+    const [admin, barber, other] = [await createAdmin(), await createBarber(), await createBarber()]
+    assert.equal((await suspend(barber, other.id, true)).status, 403)
+    assert.equal((await suspend({}, other.id, true)).status, 401)
+    assert.equal((await suspend(admin, admin.id, true)).status, 404)
+    assert.equal((await suspend(admin, other.id, 'false')).status, 422)
+    assert.equal((await suspend(admin, 'x', true)).status, 404)
+  })
+})
+
 describe('Clientes con y sin indicativo', () => {
   test('"+57 300…" y "300…" quedan en la misma ficha', async () => {
     const barber = await createBarber()

@@ -83,6 +83,8 @@ Configura `NODE_ENV=production`, `SERVE_FRONTEND=true`, `REQUIRE_EMAIL_VERIFICAT
 
 Para cobrar el plan, configura `BILLING_PAYMENT_LINK` (enlace de pago en línea, por ejemplo de Wompi), `BILLING_PAYMENT_INFO` (otros datos para pagar) y `BILLING_WHATSAPP` (número que recibe los comprobantes). Con `BILLING_ENFORCED=true`, las cuentas vencidas dejan de recibir reservas nuevas 3 días después del vencimiento; con `false`, solo ven el aviso.
 
+El administrador también puede bloquear una cuenta a mano desde su panel. La cuenta bloqueada solo ve Mi plan y las citas que ya tenía, su enlace no recibe reservas y se activa sola al registrar un pago.
+
 También puedes compilar la imagen con `docker build -t elysia .` desde la raíz. El contenedor sirve la web y la API por el puerto 8080. Para un servicio administrado, selecciona el `Dockerfile` de la raíz, configura `/api/health` como comprobación HTTP y guarda las variables de producción en el panel del proveedor.
 
 ### Render y MongoDB Atlas

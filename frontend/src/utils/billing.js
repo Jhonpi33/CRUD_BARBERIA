@@ -7,6 +7,9 @@ export const PLAN_STATUS = {
   expired: { label: 'Vencido', badge: 'badge-danger' },
 }
 
+/** Cuenta que el administrador bloqueó: se muestra en lugar del estado del plan. */
+export const SUSPENDED_STATUS = { label: 'Bloqueada', badge: 'badge-danger' }
+
 export const PAYMENT_METHOD_LABEL = {
   nequi: 'Nequi',
   daviplata: 'Daviplata',

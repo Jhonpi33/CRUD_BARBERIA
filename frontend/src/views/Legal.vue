@@ -37,7 +37,7 @@ const docs = {
       },
       {
         heading: 'Planes y pagos',
-        body: 'La prueba gratis dura 14 días desde que publicas tu perfil. Después, el precio es de $30.000 COP por mes. El pago se hace por los medios indicados en Mi plan y no hay cobros automáticos: si no renuevas, el plan vence. Si pagas con un enlace en línea, el pago lo procesa la pasarela y Elysia no recibe los datos de tu tarjeta. Cualquier precio futuro debe comunicarse antes de aplicarse.',
+        body: 'La prueba gratis dura 14 días desde que publicas tu perfil. Después, el precio es de $30.000 COP por mes. El pago se hace por los medios indicados en Mi plan y no hay cobros automáticos: si no renuevas, el plan vence y podemos bloquear el acceso a la cuenta hasta recibir el pago, sin borrar tu información ni las citas ya reservadas. Si pagas con un enlace en línea, el pago lo procesa la pasarela y Elysia no recibe los datos de tu tarjeta. Cualquier precio futuro debe comunicarse antes de aplicarse.',
       },
       {
         heading: 'Responsabilidad sobre los datos',

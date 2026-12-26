@@ -46,6 +46,8 @@ export const useAuthStore = defineStore('auth', () => {
   const role = computed(() => user.value?.role || null)
   const hasRole = computed(() => Boolean(role.value))
   const roleLabel = computed(() => (role.value ? ROLE_LABEL[role.value] : null))
+  /** Bloqueada por falta de pago. La autoridad es el backend. */
+  const isSuspended = computed(() => Boolean(user.value?.suspendedAt))
   const panelPath = computed(() => (role.value ? ROLE_PANEL[role.value] : '/seleccionar-rol'))
 
   // Onboarding: el perfil vive en MongoDB, no en localStorage.
@@ -293,6 +295,7 @@ export const useAuthStore = defineStore('auth', () => {
     role,
     hasRole,
     roleLabel,
+    isSuspended,
     panelPath,
     onboardingPath,
     needsOnboarding,

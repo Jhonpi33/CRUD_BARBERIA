@@ -7,6 +7,7 @@ import {
   ensureSubscription,
   ownerSubscriptionView,
   recordPayment,
+  setSuspended,
   voidLastPayment,
 } from '../services/subscriptionService.js'
 
@@ -16,7 +17,12 @@ const PAYING_ROLES = ['barber', 'barbershop_owner']
 export async function mySubscription(req, res, next) {
   try {
     const subscription = await ensureSubscription(req.user._id)
-    res.json({ subscription: ownerSubscriptionView(subscription) })
+    res.json({
+      subscription: {
+        ...ownerSubscriptionView(subscription),
+        suspended: Boolean(req.user.suspendedAt),
+      },
+    })
   } catch (err) {
     next(err)
   }
@@ -53,9 +59,22 @@ export async function adminRecordPayment(req, res, next) {
       method,
       reference,
     })
-    res.status(201).json({ subscription: adminSubscriptionView(subscription) })
+    // Pagar reactiva la cuenta: el administrador no tiene que hacerlo aparte.
+    const suspendedAt = await setSuspended(owner._id, false)
+    res.status(201).json({ subscription: adminSubscriptionView(subscription), suspendedAt })
   } catch (err) {
     respondError(err, res, next)
+  }
+}
+
+/** PATCH /api/admin/users/:id/suspension — { suspended } bloquea o reactiva la cuenta. */
+export async function adminSetSuspension(req, res, next) {
+  try {
+    const owner = await payingUser(req.params.id)
+    if (!owner) return res.status(404).json({ message: 'Esa cuenta no tiene un plan' })
+    res.json({ suspendedAt: await setSuspended(owner._id, req.body.suspended) })
+  } catch (err) {
+    next(err)
   }
 }
 

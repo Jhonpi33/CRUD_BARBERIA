@@ -1,24 +1,53 @@
 <script setup>
 /** Mi plan: estado, cómo pagar y pagos registrados. */
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '../../stores/auth'
 import { useSubscriptionStore } from '../../stores/subscription'
+import { useAppointmentsStore } from '../../stores/appointments'
 import { waMessageLink } from '../../utils/whatsapp'
 import { longDate, moneyLabel, shortDate } from '../../utils/datetime'
-import { PAYMENT_METHOD_LABEL, PLAN_STATUS, daysLabel, monthsLabel } from '../../utils/billing'
+import {
+  PAYMENT_METHOD_LABEL,
+  PLAN_STATUS,
+  SUSPENDED_STATUS,
+  daysLabel,
+  monthsLabel,
+} from '../../utils/billing'
 import Icon from '../../components/Icon.vue'
 
 const auth = useAuthStore()
 const store = useSubscriptionStore()
 
-onMounted(store.fetchSubscription)
+const appointments = useAppointmentsStore()
+
+// Con la cuenta bloqueada, las citas que sus clientes ya habían reservado.
+const upcoming = ref([])
+const upcomingError = ref(false)
+
+onMounted(async () => {
+  await store.fetchSubscription()
+  if (!store.subscription) return
+  if (store.subscription.suspended !== auth.isSuspended) {
+    // El administrador cambió el bloqueo mientras la sesión estaba abierta.
+    await auth.fetchMe()
+  }
+  if (!store.subscription.suspended) return
+  try {
+    upcoming.value = await appointments.fetchUpcoming()
+  } catch {
+    upcomingError.value = true
+  }
+})
 
 const plan = computed(() => store.subscription)
-const status = computed(() => PLAN_STATUS[plan.value?.status])
+const status = computed(() =>
+  plan.value?.suspended ? SUSPENDED_STATUS : PLAN_STATUS[plan.value?.status]
+)
 
 const headline = computed(() => {
   const p = plan.value
   if (!p) return ''
+  if (p.suspended) return 'Tu cuenta está bloqueada por falta de pago'
   if (p.status === 'trial') return `Te quedan ${daysLabel(p.daysLeft)} de prueba gratis`
   if (p.status === 'active') return `Tu plan está activo hasta el ${longDate(p.paidUntil)}`
   return `Tu plan venció el ${longDate(p.accessUntil)}`
@@ -27,6 +56,9 @@ const headline = computed(() => {
 const detail = computed(() => {
   const p = plan.value
   if (!p) return ''
+  if (p.suspended) {
+    return 'Paga tu plan y envía el comprobante. Cuando lo revisemos volverás a tener acceso. Tus citas, clientes y caja siguen guardados. Mientras tanto, tu enlace no recibe reservas nuevas.'
+  }
   if (p.status === 'trial') return 'Si pagas antes de que termine, no pierdes los días que te quedan.'
   if (p.status === 'active') return 'Puedes renovar cuando quieras: el nuevo mes se suma al final.'
   if (!p.pausesBookings) return 'Tus citas, clientes y caja siguen guardados.'
@@ -82,6 +114,26 @@ const receiptLink = computed(() =>
           :href="receiptLink" target="_blank" rel="noopener">
           <Icon name="message" :size="16" /> Enviar comprobante por WhatsApp
         </a>
+      </section>
+
+      <section v-if="plan.suspended" class="card" aria-labelledby="upcoming-title">
+        <h2 id="upcoming-title" class="plan__section-title">Citas que ya tenías</h2>
+        <p v-if="upcomingError" class="form__error" role="alert">
+          No pudimos cargar tus citas. Vuelve a abrir esta página.
+        </p>
+        <p v-else-if="!upcoming.length" class="plan__detail">No tienes citas próximas.</p>
+        <template v-else>
+          <p class="plan__detail">Siguen en pie. Atiéndelas o avísale a cada cliente.</p>
+          <ul class="plan__payments">
+            <li v-for="a in upcoming" :key="a._id">
+              <div>
+                <strong>{{ a.clientSnapshot.name }}</strong>
+                <span>{{ a.serviceSnapshot.name }}, <a :href="`tel:${a.clientSnapshot.phone}`">{{ a.clientSnapshot.phone }}</a></span>
+              </div>
+              <span>{{ shortDate(a.date) }}, {{ a.localStart }}</span>
+            </li>
+          </ul>
+        </template>
       </section>
 
       <section v-if="plan.payments.length" class="card" aria-labelledby="history-title">
