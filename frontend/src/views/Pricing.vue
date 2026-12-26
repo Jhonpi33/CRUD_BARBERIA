@@ -25,8 +25,8 @@ const faqs = [
     answer: 'Decides si continúas. No pedimos tarjeta ni hacemos cobros automáticos.',
   },
   {
-    question: '¿El sistema cobra en línea?',
-    answer: 'No. En tu panel, en Mi plan, ves cómo pagar y envías el comprobante por WhatsApp.',
+    question: '¿Cómo pago mi plan?',
+    answer: 'En tu panel, en Mi plan, ves cómo pagar y envías el comprobante por WhatsApp.',
   },
   {
     question: '¿WhatsApp envía recordatorios automáticos?',

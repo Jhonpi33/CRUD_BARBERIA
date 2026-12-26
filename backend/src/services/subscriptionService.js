@@ -11,6 +11,7 @@ import {
   addDays,
   addMonths,
   billingEnforced,
+  billingPaymentLink,
   daysLeft,
   subscriptionStatus,
 } from '../utils/billing.js'
@@ -60,6 +61,7 @@ export function ownerSubscriptionView(subscription, now = new Date()) {
     monthlyPrice: MONTHLY_PRICE_COP,
     graceDays: GRACE_DAYS,
     pausesBookings: billingEnforced(),
+    paymentLink: billingPaymentLink(),
     paymentInfo: process.env.BILLING_PAYMENT_INFO || '',
     supportWhatsapp: process.env.BILLING_WHATSAPP || '',
     payments: [...subscription.payments].reverse().map((p) => ({

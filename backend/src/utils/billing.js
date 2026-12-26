@@ -14,7 +14,7 @@ export const TRIAL_DAYS = 14
 /** Días de margen después del vencimiento antes de pausar las reservas. */
 export const GRACE_DAYS = 3
 
-export const PAYMENT_METHODS = ['nequi', 'daviplata', 'bancolombia', 'efectivo', 'otro']
+export const PAYMENT_METHODS = ['nequi', 'daviplata', 'bancolombia', 'efectivo', 'wompi', 'otro']
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -70,4 +70,17 @@ export function daysLeft(subscription, now = new Date()) {
  */
 export function billingEnforced(env = process.env) {
   return env.BILLING_ENFORCED === 'true'
+}
+
+/**
+ * Enlace de pago en línea (por ejemplo, uno de Wompi). Solo HTTPS: si está mal
+ * escrito no se muestra, en vez de mandar al barbero a un sitio equivocado.
+ */
+export function billingPaymentLink(env = process.env) {
+  try {
+    const url = new URL(env.BILLING_PAYMENT_LINK || '')
+    return url.protocol === 'https:' ? url.href : ''
+  } catch {
+    return ''
+  }
 }

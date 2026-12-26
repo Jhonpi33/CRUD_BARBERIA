@@ -12,6 +12,7 @@ export const PAYMENT_METHOD_LABEL = {
   daviplata: 'Daviplata',
   bancolombia: 'Bancolombia',
   efectivo: 'Efectivo',
+  wompi: 'Wompi',
   otro: 'Otro',
 }
 

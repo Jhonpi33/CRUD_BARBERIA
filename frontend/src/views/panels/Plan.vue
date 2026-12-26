@@ -60,14 +60,26 @@ const receiptLink = computed(() =>
       <section class="card plan__pay" aria-labelledby="pay-title">
         <h2 id="pay-title" class="plan__section-title">Cómo pagar</h2>
         <p class="plan__price">{{ moneyLabel(plan.monthlyPrice) }} <span>COP al mes</span></p>
-        <template v-if="plan.paymentInfo">
-          <p class="plan__info">{{ plan.paymentInfo }}</p>
+        <a
+          v-if="plan.paymentLink"
+          class="btn btn--primary plan__link"
+          :href="plan.paymentLink"
+          target="_blank"
+          rel="noopener"
+        >
+          <Icon name="external" :size="16" /> Pagar en línea
+        </a>
+        <template v-if="plan.paymentLink || plan.paymentInfo">
+          <p v-if="plan.paymentInfo" class="plan__info">{{ plan.paymentInfo }}</p>
           <p class="plan__detail">
             Envía el comprobante y activaremos tu mes cuando lo revisemos.
           </p>
         </template>
         <p v-else class="plan__detail">El equipo de Elysia te compartirá los datos para pagar.</p>
-        <a v-if="receiptLink" class="btn btn--primary" :href="receiptLink" target="_blank" rel="noopener">
+        <a v-if="receiptLink"
+          class="btn"
+          :class="plan.paymentLink ? 'btn--secondary' : 'btn--primary'"
+          :href="receiptLink" target="_blank" rel="noopener">
           <Icon name="message" :size="16" /> Enviar comprobante por WhatsApp
         </a>
       </section>
@@ -101,6 +113,10 @@ const receiptLink = computed(() =>
 .plan__detail {
   color: var(--text-muted);
   font-size: var(--font-size-sm);
+}
+
+.plan__link {
+  margin: var(--space-3) 0;
 }
 
 .plan__headline {

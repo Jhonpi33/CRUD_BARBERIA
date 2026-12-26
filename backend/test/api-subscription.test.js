@@ -14,7 +14,7 @@ import { User } from '../src/models/User.js'
 import { Client } from '../src/models/Client.js'
 import { Subscription } from '../src/models/Subscription.js'
 import { recordPayment } from '../src/services/subscriptionService.js'
-import { addDays, addMonths, daysLeft, subscriptionStatus } from '../src/utils/billing.js'
+import { addDays, addMonths, billingPaymentLink, daysLeft, subscriptionStatus } from '../src/utils/billing.js'
 import { futureWeekday } from './env.js'
 
 let server
@@ -86,6 +86,14 @@ describe('Reglas de fechas', () => {
   test('los meses no se desbordan a fin de mes', () => {
     assert.equal(addMonths(new Date('2027-01-31T12:00:00Z'), 1).toISOString(), '2027-02-28T12:00:00.000Z')
     assert.equal(addMonths(new Date('2027-12-15T12:00:00Z'), 2).toISOString(), '2028-02-15T12:00:00.000Z')
+  })
+
+  test('el enlace de pago solo se muestra si es HTTPS', () => {
+    const link = (BILLING_PAYMENT_LINK) => billingPaymentLink({ BILLING_PAYMENT_LINK })
+    assert.equal(link('https://checkout.wompi.co/l/3Z0Cfi'), 'https://checkout.wompi.co/l/3Z0Cfi')
+    for (const bad of [undefined, '', 'checkout.wompi.co/l/3Z0Cfi', 'http://checkout.wompi.co/l/1', 'javascript:alert(1)']) {
+      assert.equal(link(bad), '')
+    }
   })
 
   test('el estado pasa de prueba a margen y luego a vencido', () => {

@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import './config/publicUrl.js'
 import app from './app.js'
 import { connectDB } from './config/db.js'
 import { isMailConfigured } from './config/mailer.js'

@@ -81,9 +81,18 @@ npm start --prefix backend
 
 Configura `NODE_ENV=production`, `SERVE_FRONTEND=true`, `REQUIRE_EMAIL_VERIFICATION=true`, `CLIENT_URL` con el origen público HTTPS, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL` y las variables del servicio de correo. Usa `/api/health` para comprobar que la API está conectada a MongoDB. Las credenciales se guardan en la configuración privada del hosting.
 
-Para cobrar el plan, configura `BILLING_PAYMENT_INFO` (datos para pagar) y `BILLING_WHATSAPP` (número que recibe los comprobantes). Con `BILLING_ENFORCED=true`, las cuentas vencidas dejan de recibir reservas nuevas 3 días después del vencimiento; con `false`, solo ven el aviso.
+Para cobrar el plan, configura `BILLING_PAYMENT_LINK` (enlace de pago en línea, por ejemplo de Wompi), `BILLING_PAYMENT_INFO` (otros datos para pagar) y `BILLING_WHATSAPP` (número que recibe los comprobantes). Con `BILLING_ENFORCED=true`, las cuentas vencidas dejan de recibir reservas nuevas 3 días después del vencimiento; con `false`, solo ven el aviso.
 
 También puedes compilar la imagen con `docker build -t elysia .` desde la raíz. El contenedor sirve la web y la API por el puerto 8080. Para un servicio administrado, selecciona el `Dockerfile` de la raíz, configura `/api/health` como comprobación HTTP y guarda las variables de producción en el panel del proveedor.
+
+### Render y MongoDB Atlas
+
+`render.yaml` deja lista la publicación en Render con el `Dockerfile` de la raíz. En Render: New > Blueprint, elige el repositorio y la rama `main`, y escribe los valores que pide (`MONGODB_URI`, `ADMIN_EMAIL`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`). `CLIENT_URL` toma la dirección que asigna Render hasta que configures un dominio propio. Las variables opcionales de `.env.example` se añaden después en Environment.
+
+- La instancia gratuita de Render no sirve para clientes: se duerme a los 15 minutos sin visitas y bloquea los puertos de correo SMTP.
+- Usa un clúster Flex de Atlas para datos reales: guarda 8 copias diarias automáticas. El gratuito (M0) no las incluye. Borrar el clúster borra también sus copias.
+- En Atlas, permite solo las IP de salida que muestra Render en Connect > Outbound.
+- Para dar el rol de administrador, registra y verifica tu cuenta en la web y ejecuta `node src/scripts/seedAdmin.js` en la consola (Shell) del servicio.
 
 Antes de publicar, prueba el registro con entrega de correo y confirma una reserva desde el enlace de un perfil. Publica los cambios mediante pull requests hacia `main` y despliega esa rama después de verificar la versión.
 
